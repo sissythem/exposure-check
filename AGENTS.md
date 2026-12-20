@@ -1,0 +1,65 @@
+# exposure-check
+
+exposure-check is a local command-line tool that checks the files and the draft a journalist is
+about to publish for details that could expose a source. It is in design: nothing is built yet.
+
+## The check
+
+```sh
+scripts/check
+```
+
+Piece 1 of the plan creates it. Once it exists, run it before every commit; CI runs it too, and
+the `CI success` job fails if it fails.
+
+## Docs, and when to read them
+
+- `design/overview.md`: what the tool is, the threat model, how the parts fit and the known gaps.
+  Read it first.
+- `design/decisions.md`: decisions already taken and why. Read it before proposing a different
+  approach, and add a dated entry at the bottom when you take a new one.
+- `plans/2026-12-20-first-slice.md`: the pieces of the current build, in order, with what "done"
+  means for each. Read it before starting a piece, and update its Current state table when a pull
+  request opens or merges.
+
+## Project rules
+
+The tool reads the most sensitive files a newsroom has, so most rules are about not leaking them.
+Each rule names what enforces it. Rules marked "from piece N" become enforced when that piece of
+the plan lands; until then, review holds them.
+
+- **exposure-check connects to nothing but the local model server.** Only a literal loopback
+  address, no proxy settings from the environment, no redirects, and no draft sent until
+  `/api/show` reports no `remote_host`. C2PA reading runs with `remote_manifest_fetch` and
+  `ocsp_fetch` off. (pytest-socket `--disable-socket` fails any test that opens a socket in the
+  test process, from piece 1; adapter tests, from piece 3; a test of the C2PA settings, from
+  piece 12; review of every dependency change)
+- **The process opens no file for writing and changes no input.** The report goes to standard
+  output; DEDA works in a temporary folder that is removed. (tests that a run creates no file and
+  leaves inputs byte-for-byte unchanged, from pieces 5 and 10; review)
+- **No values in logs or error messages.** Logs and errors name the file and the check, never a
+  value found, a line of the draft or a library's message, which may quote file content. (review)
+- **A file that could not be checked is never reported as clean.** It is listed as not checked,
+  and the exit code carries flag 2. (tests, from piece 5)
+- **The model proposes, code decides.** A proposal is kept only if every passage appears in the
+  draft exactly and its category is in the core's table. Draft findings are shown with our
+  category description, never the model's wording. No output ever calls a file or draft safe.
+  (tests, from piece 2; review)
+- **Every input file is read in a worker process** with a timeout and a memory limit, because
+  files are hostile input to native parsers. (tests, from piece 6)
+- **Lookups over outside data fail loudly.** A table from a format's field names or the model's
+  categories to our meanings raises on an unknown key rather than guessing. (tests; review)
+- **`exposure_check.core` does no I/O.** It imports no adapter, httpx, Pillow, pikepdf, c2pa or
+  typer. (import-linter, from piece 1)
+- **No dependency under the GPL or AGPL in the package.** GPL tools such as DEDA run as separate
+  programs. (review of every dependency change)
+- **Strict types.** pyright in strict mode over `src` and `tests`; a suppression names its rule
+  and the reason on the same line. (pyright and ruff, from piece 1)
+- **Invented data only.** Examples, fixtures and eval drafts use obviously invented people,
+  places and devices. The one exception is a published sample file from a format's own project
+  (such as the C2PA samples), kept with a note of its source and licence. (review)
+- **Conventional Commits** for commit messages and pull request titles. (review)
+- **One plan piece per pull request**, branched from an up-to-date `main`, with the docs it makes
+  wrong changed in the same pull request. (review)
+- **Agents open pull requests; a person reviews and merges them.** Agents never merge and never
+  turn on auto-merge. (review)

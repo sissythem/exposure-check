@@ -1,0 +1,296 @@
+# Decisions
+
+Dated entries, newest at the bottom: what was chosen, why, and what it rules out. Versions and
+behaviour of outside libraries were checked against their documentation on the date of the entry.
+
+## 2026-12-20: design docs live in `design/`, plans in `plans/`
+
+**Chosen:** the overview and this log live in `design/`, plans in `plans/`, and `docs/` is kept
+for documentation for people using the tool.
+
+**Alternatives:** everything under `docs/` (`docs/overview.md`, `docs/decisions.md`). Simpler,
+but it mixes notes for people changing the tool with the guide for journalists using it, which may
+later be built into a site.
+
+**Rules out:** design notes in the user documentation.
+
+## 2026-12-20: Python 3.14, uv, pyright strict
+
+**Chosen:** Python 3.14, managed with uv, in the `src` layout built with `uv_build`. ruff for
+format and lint, pyright in strict mode over `src` and `tests`, pytest, and import-linter for the
+boundaries in `AGENTS.md`.
+
+**Why:** the document libraries this needs exist in Python and are maintained: Pillow, pikepdf,
+c2pa-python and DEDA. pikepdf 10.18 and Pillow 13.0 publish wheels for 3.14, and c2pa-python 0.39
+ships one wheel per platform for any Python 3.
+
+**Alternatives:**
+
+- _TypeScript:_ one language with taintguard, but DEDA is Python and would run as a separate
+  program in any case, and every other library here would need a replacement to be found and
+  checked.
+- _Go:_ a single binary is easy to hand to a journalist, but the same search for replacements
+  applies, and the draft read gains nothing from Go.
+
+**Rules out:** Python before 3.14. A second opinion suggested a 3.12 or 3.13 floor to ease
+installation. We keep 3.14 because the install path is `uv tool install`, which fetches the
+Python it needs, so the floor costs a user nothing and saves us testing old versions.
+
+## 2026-12-20: report, do not clean
+
+**Chosen:** exposure-check reads files and reports. It never writes or changes a file.
+
+**Why:** cleaning is already done well by mat2 and by the authoring software, and a cleaner that
+removes things silently teaches nobody what was there. A journalist who sees "tracked change by
+J. Smith, deleted text: ..." also learns that the draft went through hands it should not have.
+Reading only also keeps the tool simple to trust: it cannot damage a file.
+
+**Alternatives:**
+
+- _Clean like mat2:_ duplicates mat2, and changing a published document can change what it shows
+  as evidence (mat2 notes that its default PDF cleaning can make text unselectable).
+- _Report and offer to clean:_ more useful one day, and possible on top of this design, but it
+  doubles the surface that must be right before the first release.
+
+**Rules out:** any code path that opens a file for writing.
+
+## 2026-12-20: the local model runs in Ollama, reached over loopback HTTP
+
+**Chosen:** the draft read calls Ollama's `/api/chat` with `stream: false` and a JSON schema in
+`format`, on a loopback address only.
+
+**Why:** a journalist can install Ollama on macOS, Windows or Linux without a compiler, pull a
+model with one command, and switch models without a new release of this tool. Its structured
+outputs take a JSON schema and pass it to llama.cpp's constrained decoding, so the reply has the
+shape we ask for.
+
+**Alternatives:**
+
+- _llama-cpp-python in the same process:_ no server to run and no HTTP at all, which is the
+  tightest privacy story. But `pip install` builds llama.cpp from source unless the user picks the
+  prebuilt wheel for their hardware from a separate index, and the tool would have to manage
+  multi-gigabyte model files itself. A hard install loses the
+  users this is for. It also supports a JSON schema (`response_format`), so it can be added as a
+  second adapter if a newsroom asks.
+- _Any OpenAI-compatible local server (LM Studio, llama.cpp's server):_ one adapter for many
+  servers, but each answers structured-output requests slightly differently, and LM Studio's
+  desktop app is not open source (its command line and SDK are). Worth revisiting once there is a second real user of it.
+
+**Costs:** Ollama can run cloud models, which send the prompt off the machine. The adapter
+accepts only a literal loopback address, ignores proxy settings from the environment
+(`trust_env=False`), follows no redirects, limits the size and time of each reply, and sends no
+draft until `/api/show` reports no `remote_host` for the model. Ollama also has a local-only
+setting (`disable_ollama_cloud` in `~/.ollama/server.json`), which the README will describe.
+
+These checks prove where the draft goes first, not what the server does with it, so the server is
+a trust assumption, stated as one in the overview. The stronger design, a model process that
+exposure-check starts with its network denied, has no portable way to deny the network on macOS,
+Windows and Linux from Python. It stays open as a later option.
+
+## 2026-12-20: talk to Ollama with httpx, not the `ollama` package
+
+**Chosen:** a small adapter on httpx that calls `/api/show` and `/api/chat`.
+
+**Why:** the `ollama` package reads `OLLAMA_HOST` and `OLLAMA_API_KEY` from the environment when
+they are not passed, and follows redirects by default. Here the host, every header and redirect
+handling should be decided in our code and visible in review. Two endpoints are little to own,
+and httpx's `MockTransport` tests the real request code.
+
+**Rules out:** following Ollama's Python client for new features; we read its API docs instead.
+
+## 2026-12-20: the model proposes, code decides
+
+**Chosen:** the model returns proposals, each with one or more passages copied exactly from the
+draft and a category. Code keeps a proposal only if every passage appears in the draft exactly
+(code finds where, and shows each place) and the category is in a fixed table; otherwise it is
+shown as a model error. Every draft finding has the same advisory level, and is shown with the
+category's description written by us. The model's own wording is not shown. The number and length
+of proposals are capped, and a chunk whose reply fails, times out or hits a cap counts as not
+checked. Nothing the tool prints calls a draft safe.
+
+**Why:** a model's reply is data. It can invent a quote, use a category we never defined, or be
+steered by text quoted in the draft from a hostile document. Checking each passage against the
+draft makes every finding point at real words the journalist can find. Code cannot check whether a
+passage really narrows down a source, so it does not pretend to rank one finding above another.
+Several passages per proposal matter because the risk is often a combination ("finance team",
+"only woman", "joined in March") spread over different sentences.
+
+**Not chosen from the second opinion:** asking the model for character offsets. Models count
+characters badly, and code can find the exact text itself. Matching is exact, with no
+normalisation, so a passage cannot land on the wrong place.
+
+**Alternatives:**
+
+- _Trust the model's list as it comes:_ simpler, but an invented quote sends the journalist
+  hunting for words that are not there, and a steered model could set its own severity.
+- _A second model to check the first:_ doubles the time on a laptop, and a check against the
+  text itself is exact.
+
+## 2026-12-20: no source description in the first slice
+
+**Chosen:** the draft read sees only the draft. The journalist does not describe the source to
+the tool.
+
+**Why:** a note saying "my source is in finance and joined in March" would make the read much
+sharper, but it is the kind of record about a source that should not exist, even for a moment in
+a file. The generic question ("which details narrow down who could have known this?") needs no
+such note.
+
+**Rules out, for now:** a source brief. It may return as text typed at a prompt and held only in
+memory, if the evals show the generic read misses too much.
+
+## 2026-12-20: image metadata through Pillow
+
+**Chosen:** Pillow 13 for EXIF (`getexif`, with `get_ifd(ExifTags.IFD.GPSInfo)` for GPS and
+`ExifTags.IFD.IFD1` for the embedded thumbnail), XMP (`getxmp`, which needs defusedxml) and PNG
+text chunks (`text`).
+
+**Why:** Pillow is already a common dependency, typed, and reads every format in the first slice.
+An embedded thumbnail matters: it can show the uncropped original of a cropped photo.
+
+**Alternatives:**
+
+- _ExifTool through a subprocess:_ the widest coverage there is, including maker notes from
+  hundreds of cameras. But it needs Perl and a separate install, and parsing its output for
+  every format is a second job. A possible later "deep" pass.
+
+**Rules out:** maker-note fields that Pillow does not decode, for now.
+
+## 2026-12-20: Office files read as zipped XML, not through python-docx
+
+**Chosen:** open `.docx`, `.xlsx` and `.pptx` files with `zipfile` and parse the parts with
+defusedxml. All three share the document properties: `docProps/core.xml` (creator, last modified
+by), `docProps/app.xml` (company, manager) and `docProps/custom.xml`. The rest is per format and
+gets its own piece: in Word, tracked changes (`w:ins`, `w:del` and the property-change elements,
+each with `w:author`), deleted text (`w:delText`), comments, `people.xml`, hidden text
+(`w:vanish`) and the attached template path; in Excel and PowerPoint, comment authors first.
+Embedded objects are listed as not checked.
+
+**Why:** python-docx has no API for tracked changes; the ISO standard it ships shows `w:ins` and
+`w:del` carrying the author and date as attributes, which is what we need to read. One zip and XML
+reader serves all three formats, while each format's own parts are read by its own code.
+
+**Alternatives:** python-docx for Word only, with raw XML for revisions (two ways to do one job);
+ExifTool (a separate install, as above, and its output would still need checking field by field
+against the standard).
+
+**Costs:** we follow the standard ourselves. A zip file is untrusted input, so the reader caps the
+number of entries and the uncompressed size, and defusedxml refuses entity expansion.
+
+## 2026-12-20: PDFs through pikepdf
+
+**Chosen:** pikepdf 10 (MPL-2.0, on the qpdf C++ library), opened read-only and never saved. It
+reads the document information dictionary (`docinfo`), the XMP metadata (`open_metadata`),
+annotation authors, and whether files are embedded (each listed as not checked).
+
+Whether the file was saved more than once (an incremental update, which can leave an earlier
+version inside it) is not something pikepdf reports. A separate check counts the end-of-file
+markers in the raw bytes. It is a heuristic and is reported as one; the plan proves it on files
+made for the purpose before relying on it.
+
+**Alternatives:**
+
+- _pypdf (BSD-3-Clause, pure Python):_ no compiled dependency, but qpdf copes with damaged files
+  better, and we want one parser for metadata and structure.
+- _PyMuPDF:_ capable, but licensed under the AGPL, which would bind every user of this
+  Apache-2.0 tool. Ruled out as a dependency.
+
+**Note:** `open_metadata` updates the producer field by default when used for editing; we only
+read and never call `save`, and a test checks the file is byte-for-byte unchanged after a run.
+
+## 2026-12-20: C2PA through c2pa-python, offline
+
+**Chosen:** c2pa-python 0.39 (`Reader` with a `Context`), with `verify.remote_manifest_fetch` and
+`verify.ocsp_fetch` set to false.
+
+**Why:** it is the Content Authenticity Initiative's own binding of the reference Rust library.
+Its default settings fetch remote manifests (`remote_manifest_fetch` is true by default), which
+would tell a server which file is being checked. Turning that off is a requirement, and a test
+asserts the settings.
+
+**Alternatives:** `c2patool` through a subprocess (another binary to install); a third-party
+binding (less certain to follow the specification).
+
+**Reports:** whether a manifest exists, its signer, identity assertions, actions, ingredients and
+any location data, all as what the file claims: with fetching off, identities are not verified.
+A manifest that is only referenced remotely is not fetched, so the file counts as not checked.
+
+## 2026-12-20: printer dots through DEDA, as a separate process
+
+**Chosen:** the journalist names the images that are scans of printouts with `--scan FILE`.
+For those, exposure-check runs `deda_parse_print` in a temporary folder, with a timeout, and
+reports what it finds. If DEDA is not installed, those files are not checked for dots (exit 2).
+Other images are not run through DEDA.
+
+**Why `--scan`:** most published images are photos, not scans. Checking every image would make
+every run without DEDA incomplete, and the exit code would stop meaning anything.
+
+**Why:** DEDA is the only open tool we found that reads these dots, from research that analysed
+over a thousand printouts. It is GPLv3-licensed and depends on OpenCV, NumPy and SciPy, so running
+it as its own program keeps both the licence and the dependency weight out of this package.
+
+**Alternatives:** reimplementing dot detection (a research project of its own); leaving dots out
+(they are among the best-documented ways a printed leak is traced).
+
+**Costs:** its last release on PyPI is from September 2024, so it may not run on current Python.
+The plan time-boxes this piece and falls back to "not checked" with an install note. Nothing else
+depends on it, so we keep it last rather than spiking it early, as a second opinion suggested.
+
+## 2026-12-20: one command, with exit codes as two flags
+
+**Chosen:** a typer command, `exposure-check FILE... [--scan FILE]... [--draft FILE]
+[--model NAME] [--no-draft-read] [--json]`. The exit code adds two flags: 1 when anything was
+found, 2 when anything could not be checked (an unknown format, a missing model, a failed chunk).
+So 0 means everything was checked and nothing found, and 3 means both. `--no-draft-read` with a
+draft counts the draft as not checked.
+
+**Why:** one command fits how it is used: once, on everything about to go out. Exit codes let a
+newsroom script stop a publish step, and keeping the two flags apart lets it tell "fix these" from
+"look again", while any non-zero code stops it.
+
+**Alternatives:** a subcommand per check (more to learn, and easy to forget one); a non-zero code
+only for findings (lets an unread file through); one code where "not checked" outranks "found"
+(our first draft; it hid findings behind a coverage problem).
+
+## 2026-12-20: text on the terminal, JSON on request, no files
+
+**Chosen:** a readable report grouped by file by default; `--json` prints the same report as JSON
+to standard output, with a `schema_version` field.
+
+**Why:** the report holds the sensitive values themselves (names, positions, serial numbers), so
+the tool does not write it anywhere. Where it goes is the journalist's choice.
+
+**Not chosen:** masking values by default, suggested by a second opinion. The journalist must see
+"Author: J. Smith" to know whether it matters; a masked report would send them to ExifTool to find
+out, which leaves the same values in the same scrollback.
+
+**Alternatives:** SARIF (built around source-code locations, a poor fit for metadata fields); an
+HTML report (a file on disk holding everything the tool found).
+
+## 2026-12-20: no network in tests
+
+**Chosen:** pytest runs with pytest-socket's `--disable-socket`, and the few tests that need a
+local server use `--allow-hosts=127.0.0.1`.
+
+**Why:** exposure-check promises to connect to nothing but the local model server. Failing any
+test that opens a socket catches a library that starts phoning home after an upgrade.
+
+**Limits:** pytest-socket patches Python's `socket` module in the test process. It does not see a
+child process (DEDA) or native code that opens sockets itself. Those are covered by review of each
+dependency and by DEDA running only on files named with `--scan`.
+
+## 2026-12-20: each file is read in a worker process with limits
+
+**Chosen:** each input file is read in its own worker process with a timeout and, on macOS and
+Linux, a memory limit (`resource.setrlimit`). Links, pipes, devices and other non-regular files
+are refused as not checked. A worker that crashes, times out or runs out of memory marks the file
+not checked.
+
+**Why:** a file can be built to attack the person who checks it. Pillow, qpdf and the C2PA library
+parse untrusted binary data in native code, and Python's exception handling cannot stop a parser
+that hangs, exhausts memory or crashes.
+
+**Alternatives:** reading in the main process (one bad file stops the run, or the machine); a
+container or OS sandbox per file (the real defence against an exploit, but not portable across
+the three systems journalists use). The second stays a later step, and the overview names the
+gap.
