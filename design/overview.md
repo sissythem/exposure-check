@@ -1,0 +1,214 @@
+# exposure-check overview
+
+What exposure-check is, why it exists, how its parts fit, and where it stands. Read this before
+any other doc. Decisions and their reasons are in `design/decisions.md`; the first build is
+planned in `plans/2026-12-20-first-slice.md`.
+
+## What it is
+
+exposure-check is a command-line tool a journalist runs before publishing. It reads the files
+that will go out with a story (photos, scans, PDFs, Word, Excel and PowerPoint files) and the
+draft of the story itself, and lists every detail it finds that could help someone identify a
+source. Everything runs on the journalist's machine: exposure-check itself connects to nothing
+except a model server on the same machine.
+
+```sh
+exposure-check photo.jpg memo.pdf --scan leaked-page.png --draft story.md
+```
+
+It has two kinds of check:
+
+- **File checks** are plain code. They report metadata that names a person, a device or a
+  place: camera serial numbers and GPS positions in photos, author names in Word's tracked
+  changes and comments, the author and producer of a PDF, C2PA content credentials, and printer
+  tracking dots in a scanned printout.
+- **The draft read** uses a language model running locally to find details in the text that
+  narrow a source down to a few people, such as "the only woman on the finance team" or "who
+  joined in March". Rules cannot see this kind of detail; a model can suggest it, and code
+  checks what the model says.
+
+exposure-check reports; it does not change any file. The journalist decides what to remove, and
+the tool's job is to make sure they know what is there.
+
+## Why
+
+Tools that protect journalists mostly face inwards. Dangerzone turns documents a source sends in
+into safe PDFs. mat2 and ExifTool strip metadata from a file when someone thinks to run them, and
+mat2's own documentation says it does not deal with a file's content or with watermarks. DEDA,
+from TU Dresden, reads and removes printer tracking dots from scans. x-ray, from Free Law Project,
+finds redactions that only draw a box over text in a PDF.
+
+Nothing we found checks the files and the text that are about to be published together, and
+reports what in them could expose a source. The risks are real:
+
+- A colour laser printer's tracking dots were visible in a published scan of a leaked NSA report
+  in 2017, and were widely reported as one of the ways its source was traced.
+- A Word file keeps the name of everyone who tracked a change or left a comment, and the deleted
+  text itself, until the changes are accepted or rejected and the comments removed.
+- C2PA content credentials attach signed provenance to photos and video. A Witness study, cited
+  in Princeton's Center for Information Technology Policy report on newsroom authentication tools
+  (Nieman Lab, July 2026), warns that they can identify the journalists and sources behind them.
+- Detectors of personal data look for names, numbers and addresses. An article names people on
+  purpose, and the detail that gives a source away is usually not personal data on its own: a
+  team, a date and a gender together can point at one person.
+
+What is new here is the combination: one check over everything that will be published, a report
+rather than silent cleaning, and a local model reading the draft for details that narrow down a
+source, with code deciding what to believe.
+
+## Threat model
+
+**Whom it protects:** confidential sources, and the journalist who must keep their identity.
+
+**From whom:** anyone who reads the published story and its files and wants to find the source,
+such as the source's employer, a state agency or a party to a lawsuit. They can download every
+published file, read all of its metadata with ExifTool, examine a scan for printer dots, and
+match details in the text against the few people who could have known them.
+
+**What it checks** (the coverage table in the README, once built, lists every field):
+
+- Metadata in published images (EXIF, GPS, XMP, PNG text chunks and embedded thumbnails), PDFs
+  (document information, XMP, annotation authors, whether files are embedded, and whether the
+  file was saved more than once) and Office files (document properties and comment authors in
+  all three formats; tracked changes, deleted text, hidden text and the template path in Word).
+- C2PA manifests, including identity assertions, actions and ingredients.
+- Printer tracking dots in the images the journalist marks as scans (`--scan`), through DEDA.
+- Details in the draft that narrow down who the source could be.
+
+**What it cannot catch:**
+
+- **The content of a document.** If a leaked memo was sent to five people in five slightly
+  different versions (a canary trap), publishing its wording identifies the copy. No metadata
+  check sees that.
+- **Evidence outside the files.** The source's employer may know who opened, printed or
+  forwarded the document. Nothing in a published file shows that, and nothing here can help.
+- **Pixel-level forensics**, such as matching a photo to the sensor that took it, and text inside
+  an image, such as a user name visible in a screenshot. The draft read sees text only.
+- **Everything the model misses.** The draft read is advisory. A small local model will miss
+  some details and flag others wrongly, and text quoted from a hostile document could try to
+  steer it. A run with no findings is not a clearance; the report says so every time.
+- **Clues spread across files**, such as a photo's date and a detail in the draft that only
+  together point at one person. Each file and the draft are checked on their own.
+- **Files inside files.** An embedded file in a PDF or an object in an Office file is listed as
+  not checked, not opened.
+- **What happens after the check.** A content management system may re-encode, resize or add its
+  own metadata. The check covers the files the journalist gives it.
+
+**The tool's own risks.** It reads the most sensitive material a newsroom has, so it must not
+become a leak or a way in:
+
+- **The model server is trusted, not proven.** exposure-check connects only to a literal
+  loopback address, ignores proxy settings from the environment, follows no redirects, and sends
+  no draft until the server says the model is local (no `remote_host` in `/api/show`). That
+  proves where the draft goes first, not what the server does next: a misconfigured or
+  compromised Ollama could still forward it. The README says so and shows how to turn Ollama's
+  cloud features off.
+- **No output files.** The exposure-check process never opens a file for writing and never
+  changes an input. Findings go to standard output only. DEDA, which runs as its own program,
+  works in a temporary folder that is removed afterwards. Ollama keeps its own logs, outside our
+  control.
+- **The report is itself sensitive.** It shows the values it found (names, positions, deleted
+  text) because the journalist needs them to decide. It stays in terminal scrollback, and in any
+  file the journalist redirects it to.
+- **Hostile files.** Someone who expects a journalist to check a file could craft it to attack a
+  parser (Pillow, qpdf, the C2PA library). Each file is read in a worker process with a time
+  and memory limit, and links, pipes and other non-regular files are refused. That limits damage
+  from a file that hangs or exhausts memory; it is not a sandbox against an exploit in native
+  code. Running the tool inside a disposable container is the stronger option, and a later step.
+- **No values in logs or errors.** Logs and errors name the file and the check, never the value
+  or a library's message, which may quote file content.
+- **Few dependencies, locked by hash**, because each one runs with access to these files. Model
+  weights count as dependencies too: the chosen default is recorded by digest, with its licence.
+
+## How the parts fit
+
+```mermaid
+flowchart LR
+  CLI[Command line] --> D[Detect file type by content]
+  D --> I1[Image inspector: Pillow]
+  D --> I2[Office inspector: zipfile and defusedxml]
+  D --> I3[PDF inspector: pikepdf]
+  D --> I4[C2PA inspector: c2pa-python, offline]
+  D --> I5[Printer dots: DEDA, separate process]
+  CLI --> DR[Draft reader]
+  DR --> M[Local model server: Ollama on loopback]
+  I1 & I2 & I3 & I4 & I5 --> O[Observations]
+  DR --> P[Proposals from the model]
+  O --> C[Core rules]
+  P --> C
+  C --> R[Report and exit code]
+```
+
+- **Inspectors** read one kind of file and return observations: plain facts such as "XMP field
+  `dc:creator` is set" with its value and where it was found. They decide nothing.
+- **The draft reader** splits the draft into chunks that fit the model's context, sends each one
+  wrapped in `<draft>` tags with a short prompt, and asks for output that matches a JSON schema:
+  for each concern, one or more exact passages from the draft (a team, a date and a gender may
+  sit in three sentences) and a category. The number and length of proposals are capped. The
+  model has no tools, so injected text cannot act; it can still hide a detail or spoil a chunk,
+  which is why a failed chunk counts as not checked.
+- **The core** is plain Python over data, with no I/O. Its rules turn observations into findings,
+  and it checks each model proposal before showing it. What code can check, it decides: every
+  passage must appear in the draft exactly (code finds where), and the category must be in a
+  fixed table. What code cannot check is whether the passage really narrows down a source; that
+  stays the model's suggestion, so every draft finding has the same advisory level and is shown
+  with the category's own description, written by us, not the model's wording. A proposal that
+  fails a check is shown as a model error, never dropped quietly. Nothing the tool prints calls a
+  file or draft safe.
+- **The report** lists findings by file, then anything that could not be checked and why. The
+  exit code adds up: 1 when something was found, 2 when anything could not be checked, so 3 means
+  both and 0 means everything was checked and nothing found. A file the tool cannot read is never
+  reported as clean.
+
+## The local model
+
+The draft read talks to [Ollama](https://ollama.com) over its HTTP API on a loopback address,
+using its structured outputs: the request's `format` field carries the JSON schema. Ollama is the
+easiest local runtime for a journalist to install on macOS, Windows or Linux, and it runs the
+open-weight models we want to compare. The reasons, and the alternatives, are in
+`design/decisions.md`.
+
+Ollama can also run cloud models, which send the prompt to ollama.com. exposure-check guards
+against that in code: it refuses a server address that is not loopback, and asks the server about
+the model (`/api/show`) and refuses one that reports a remote host. The README will also tell
+users how to turn Ollama's cloud features off.
+
+Which model is the default is decided by measurement, not taste: the first slice builds a small
+set of invented drafts with the details a careful editor would flag, keeps part of it back from
+prompt writing, and compares candidate models on the held-back part against thresholds set
+before the run.
+
+## Known gaps
+
+- **The draft read is a second pair of eyes, not a guarantee.** It will miss things, and the
+  report says a clean run is not a clearance.
+- **No image or audio understanding.** Faces, reflections, landmarks, screen contents and voices
+  are not checked.
+- **Printer dots need a good scan, DEDA, and the journalist to say which images are scans.**
+  DEDA's authors ask for lossless scans at 300 dots per inch; a compressed, resized image may hide
+  dots that are still there. Without DEDA installed, files passed with `--scan` are not checked
+  for dots. Scanned pages inside a PDF are not checked in the first slice.
+- **C2PA identity is read, not verified.** With remote fetching and certificate status checks
+  off, a signer or identity assertion is reported as what the file claims. A manifest that is
+  only referenced remotely is not fetched, so the file counts as not checked.
+- **The model server is a trust assumption** (see the threat model).
+- **Bad redactions in PDFs** (a black box drawn over text that is still there) are not checked in
+  the first slice. x-ray does this, but it depends on PyMuPDF, which is licensed under the AGPL;
+  it could run as a separate process later.
+- **Formats.** The first slice covers JPEG, PNG, TIFF, WebP, PDF and the Office Open XML formats.
+  HEIC photos, video, audio and OpenDocument files are reported as not checked.
+- **No cleaning.** The tool reports; mat2 or the authoring software removes.
+
+## Where it goes next
+
+1. The first slice: the file checks above, the draft read, and the report
+   (`plans/2026-12-20-first-slice.md`).
+2. Bad redactions in PDFs, with x-ray in a separate process.
+3. HEIC, video and OpenDocument formats.
+4. A local vision model to describe what an image shows that could place it (a street sign, a
+   badge, a screen).
+5. A newsroom mode: a check run by the publishing system before a story goes live.
+
+## Where we are
+
+In design. Nothing is built yet; the first slice is planned.
