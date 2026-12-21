@@ -464,8 +464,19 @@ the caller counts the chunk as not checked (exit flag 2), as the entry "the mode
 decides" requires. A model error per proposal past the cap was not chosen, because a looping
 model could then fill the report with thousands of them.
 
+**The per-proposal caps give a model error, not an unchecked chunk:** the entry "the model
+proposes, code decides" says a chunk whose reply hits a cap counts as not checked. Here only
+`MAX_PROPOSALS` does that. A proposal with too many passages or a passage over the length cap is
+a model error for that proposal alone, and the rest of the reply still counts. The error is shown,
+so nothing is hidden, and only that one concern is lost. Marking the whole chunk not checked would
+let one bad proposal hide every good one beside it.
+
+**Places are offsets into the text:** `start`, `end` and `line` count characters of the draft as
+decoded text, after reading has turned its line endings into `\n`, not bytes of the file.
+
 **Not yet decided:** a cap on the places one passage can have. A very short passage such as "the"
-is kept with every place it appears; piece 5 decides how the report shows a long list.
+is kept with every place it appears. Piece 5 must bound the places shown per passage, and say so
+in the report when it does.
 
 ## 2026-12-21: `dev check-proposals` shows the check on an invented example
 
@@ -474,7 +485,12 @@ reads a draft and a hand-written file of proposals, in the shape the model will 
 prints the kept findings and the model errors. The proposals file is parsed strictly: a key that
 is missing or not allowed, or a value of the wrong type, stops the command with exit 2 and a
 message that names the place in the file, never a value. The `dev` package now depends on the
-`exposure-check` package from the workspace.
+`exposure-check` package from the workspace, and imports it only inside this command, so
+`dev check` still runs every step when the package itself is broken.
+
+A file that is not UTF-8 text, or cannot be read, also stops the command with exit 2 and a
+message that names the file only: Python's decoding error names the byte it could not read. Piece
+5's draft reader needs the same handling.
 
 **Why:** each piece adds an example whose output can be seen with one command. A script in
 `examples/` would be a module outside a package, which ruff's `INP` rule rejects, and `dev` is

@@ -16,16 +16,33 @@ def _run(draft: Path, proposals: Path) -> tuple[int, str, str]:
     return result.exit_code, click.unstyle(result.stdout), click.unstyle(result.stderr)
 
 
+# The whole output for the example, so any drift in examples/draft.md,
+# examples/draft-proposals.json or the renderer fails here, and what
+# examples/README.md says about the example stays true.
+EXAMPLE_OUTPUT = """\
+Draft findings (advisory: the model misses some details):
+  Proposal 0: Names a team, role or group small enough that readers could list its members.
+    "four-person compliance team": line 6 (offset 297)
+    "the only\\nengineer on the team who had joined that spring": line 9 (offset 509)
+  Proposal 1: Gives a date, time or order of events that only a few people would know.
+    "on the evening of 14 March, during the night shift": line 7 (offset 367)
+  Proposal 2: Shows who could have seen a document, attended a meeting or used a system.
+    "board meeting": line 9 (offset 476), line 10 (offset 571)
+  Proposal 3: Points to a specific place, such as an office, a floor or a room, \
+that only some people use.
+    "third floor of\\nthe company's Pellingham office": line 10 (offset 601)
+Model errors (proposals not kept):
+  Proposal 4: a passage does not appear in the draft exactly.
+  Proposal 5: its category is not in the table.
+  Proposal 6: a passage does not appear in the draft exactly.
+"""
+
+
 def test_the_example_shows_kept_findings_and_model_errors() -> None:
     exit_code, output, _ = _run(EXAMPLES / "draft.md", EXAMPLES / "draft-proposals.json")
 
     assert exit_code == 0
-    # Our description, not the model's words, and both places of a passage
-    # that appears twice.
-    assert "Proposal 2: Shows who could have seen a document" in output
-    assert '"board meeting": line 9 (offset 476), line 10 (offset 571)' in output
-    assert "Proposal 4: a passage does not appear in the draft exactly." in output
-    assert "Proposal 5: its category is not in the table." in output
+    assert output == EXAMPLE_OUTPUT
     # The unknown category and the invented passage are never shown.
     assert "seniority" not in output
     assert "the only woman" not in output
@@ -54,6 +71,7 @@ def test_proposals_past_the_cap_are_reported_as_not_checked(tmp_path: Path) -> N
     _, output, _ = _run(draft, proposals)
 
     assert "Not checked: 3 proposals past the cap of 20." in output
+    assert "A reply over the proposal cap counts as not checked." in output
 
 
 @pytest.mark.parametrize(
@@ -102,3 +120,22 @@ def test_a_malformed_proposals_file_fails_without_quoting_it(
     assert exit_code == 2
     assert message in errors
     assert "Wilhelmina" not in output + errors
+
+
+@pytest.mark.parametrize("unreadable", ["draft", "proposals"])
+def test_a_file_that_is_not_utf8_fails_without_quoting_it(tmp_path: Path, unreadable: str) -> None:
+    files = {
+        "draft": tmp_path / "draft.md",
+        "proposals": tmp_path / "proposals.json",
+    }
+    files["draft"].write_text("A draft.", encoding="utf-8")
+    files["proposals"].write_text('{"proposals": []}', encoding="utf-8")
+    # 0xFE is never valid in UTF-8.
+    files[unreadable].write_bytes(b"Wilhelmina \xfe")
+
+    exit_code, output, errors = _run(files["draft"], files["proposals"])
+
+    assert exit_code == 2
+    assert f"{files[unreadable]}: is not UTF-8 text." in errors
+    assert "Wilhelmina" not in output + errors
+    assert "0xfe" not in errors.lower()

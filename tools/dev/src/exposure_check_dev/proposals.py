@@ -110,9 +110,10 @@ def render(check: ProposalCheck) -> str:
     if not check.model_errors:
         lines.append("  None.")
     if check.hit_proposal_cap:
+        noun = "proposal" if check.proposals_over_cap == 1 else "proposals"
         lines.append(
-            f"Not checked: {check.proposals_over_cap} proposals past the cap of {MAX_PROPOSALS}."
-            " A chunk that hits a cap counts as not checked."
+            f"Not checked: {check.proposals_over_cap} {noun} past the cap of {MAX_PROPOSALS}."
+            " A reply over the proposal cap counts as not checked."
         )
     return "\n".join(lines)
 

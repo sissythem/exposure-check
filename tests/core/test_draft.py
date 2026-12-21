@@ -217,14 +217,18 @@ def test_no_category_description_calls_anything_safe() -> None:
         assert "clean" not in category.description.lower()
 
 
-@pytest.mark.parametrize("key", ["seniority", "", "SMALL_GROUP", "small_group "])
+@pytest.mark.parametrize("key", ["seniority", "SMALL_GROUP", "small_group "])
 def test_an_unknown_category_key_raises_and_does_not_repeat_the_key(key: str) -> None:
     with pytest.raises(UnknownCategoryError) as raised:
         category_for(key)
 
-    if key.strip():
-        assert key.strip() not in str(raised.value)
-        assert key.strip() not in repr(raised.value)
+    assert key.strip() not in str(raised.value)
+    assert key.strip() not in repr(raised.value)
+
+
+def test_an_empty_category_key_raises() -> None:
+    with pytest.raises(UnknownCategoryError):
+        category_for("")
 
 
 def test_a_known_category_key_gives_our_category() -> None:

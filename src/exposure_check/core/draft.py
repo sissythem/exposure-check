@@ -114,7 +114,11 @@ class Proposal:
 
 @dataclass(frozen=True, slots=True)
 class Place:
-    """Where a passage appears: `draft[start:end]`, starting on line `line` (from 1)."""
+    """Where a passage appears: `draft[start:end]`, starting on line `line` (from 1).
+
+    Offsets count characters of the draft as text, after its newlines were
+    read, not bytes of the file it came from.
+    """
 
     start: int
     end: int
@@ -198,12 +202,11 @@ def check_proposals(draft: str, proposals: Sequence[Proposal]) -> ProposalCheck:
 
 
 def _check_one(draft: str, index: int, proposal: Proposal) -> DraftFinding | ModelError:
-    try:
-        category = category_for(proposal.category)
-    except UnknownCategoryError:
-        # An unknown category is the model's mistake, so it is reported as a
-        # model error for this proposal rather than stopping the whole check.
+    # An unknown category is the model's mistake, so it is a model error for
+    # this proposal rather than an exception that stops the whole check.
+    if proposal.category not in CategoryKey:
         return ModelError(proposal=index, reason=ModelErrorReason.UNKNOWN_CATEGORY)
+    category = category_for(proposal.category)
     reason = _passage_shape_error(proposal.passages)
     if reason is not None:
         return ModelError(proposal=index, reason=reason)
@@ -234,9 +237,12 @@ def _find(draft: str, passage: str) -> FoundPassage:
     "ha ha ha", and the journalist must see both to change either.
     """
     places: list[Place] = []
+    line, counted_to = 1, 0
     start = draft.find(passage)
     while start != -1:
-        line = draft.count("\n", 0, start) + 1
+        # Lines are counted on from the previous place, not from the start.
+        line += draft.count("\n", counted_to, start)
+        counted_to = start
         places.append(Place(start=start, end=start + len(passage), line=line))
         start = draft.find(passage, start + 1)
     return FoundPassage(text=passage, places=tuple(places))
