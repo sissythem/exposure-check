@@ -4,12 +4,20 @@ Each chunk is an exact slice of the draft, `draft[start:end]`, so a place in a
 chunk is a place in the draft at `start` plus its offset, and no character is
 changed: passages must match the draft exactly.
 
-The draft is split at blank-line paragraph breaks. Each chunk after the first
-starts with the last paragraph of the one before it, so a detail that spans a
-break between chunks is still seen whole once. A paragraph longer than a chunk
-is cut at line ends, then sentence ends, and only then at the size limit.
+The draft is cut into units: paragraphs, at blank lines. A paragraph longer
+than half a chunk is cut into lines, a line longer than that into sentences,
+and a sentence longer than that into pieces of half a chunk. Units are packed
+into chunks, and each chunk after the first starts with the last unit of the
+one before. Because no unit is longer than half a chunk, a unit and the next
+one always fit together, so there is an overlap at every break: a paragraph,
+a line, a sentence, or half a chunk where text had to be cut anywhere. A
+detail or a word that spans a break is seen whole in one chunk.
+
+Line ends must already be `\n`, as Python's text reading gives them: a `\r`
+would hide paragraph and line breaks.
 """
 
+import itertools
 import re
 from dataclasses import dataclass
 from typing import Final
@@ -51,15 +59,16 @@ class Chunk:
 
 
 def split_draft(draft: str, max_chars: int = MAX_CHUNK_CHARS) -> tuple[Chunk, ...]:
-    """The draft as chunks of at most `max_chars` characters, overlapping by one paragraph.
+    """The draft as chunks of at most `max_chars` characters, each overlapping the one before.
 
     A draft of only whitespace gives no chunks: there is nothing to read.
     """
     if max_chars < 1:
         msg = "A chunk must hold at least one character."
         raise ValueError(msg)
+    unit_limit = max(1, max_chars // 2)
     units = [
-        piece for paragraph in _paragraphs(draft) for piece in _pieces(draft, paragraph, max_chars)
+        unit for paragraph in _paragraphs(draft) for unit in _units(draft, paragraph, unit_limit)
     ]
     spans = _pack(units, max_chars)
     return tuple(
@@ -82,34 +91,34 @@ def _paragraphs(draft: str) -> list[_Span]:
     return [(s, e) for s, e in spans if draft[s:e].strip()]
 
 
-def _pieces(draft: str, paragraph: _Span, max_chars: int) -> list[_Span]:
-    """A paragraph cut into spans of at most `max_chars`, at the best place found."""
-    start, end = paragraph
-    pieces: list[_Span] = []
-    while end - start > max_chars:
-        cut = _cut(draft, start, start + max_chars)
-        pieces.append((start, cut))
-        start = cut
-    pieces.append((start, end))
-    return pieces
+def _units(draft: str, span: _Span, limit: int) -> list[_Span]:
+    """`span` cut into units of at most `limit`: at line ends, then sentence ends, then anywhere."""
+    start, end = span
+    if end - start <= limit:
+        return [span]
+    cuts = _line_ends(draft, start, end) or _sentence_ends(draft, start, end)
+    if not cuts:
+        return [(at, min(at + limit, end)) for at in range(start, end, limit)]
+    bounds = [start, *cuts, end]
+    return [unit for piece in itertools.pairwise(bounds) for unit in _units(draft, piece, limit)]
 
 
-def _cut(draft: str, start: int, limit: int) -> int:
-    """Where to end a piece that starts at `start` and may not pass `limit`."""
-    line_end = draft.rfind("\n", start, limit)
-    if line_end > start:
-        return line_end + 1
-    sentence_ends = [m.end() for m in _SENTENCE_END.finditer(draft, start, limit)]
-    if sentence_ends and sentence_ends[-1] > start:
-        return sentence_ends[-1]
-    return limit
+def _line_ends(draft: str, start: int, end: int) -> list[int]:
+    """Positions just after each line end inside the span, so each line keeps its `\n`."""
+    return [i + 1 for i in range(start, end - 1) if draft[i] == "\n"]
+
+
+def _sentence_ends(draft: str, start: int, end: int) -> list[int]:
+    """Positions just after each sentence end and its space inside the span."""
+    return [m.end() for m in _SENTENCE_END.finditer(draft, start, end) if m.end() < end]
 
 
 def _pack(units: list[_Span], max_chars: int) -> list[_Span]:
     """Join units into chunks, each starting with the last unit of the one before.
 
-    The overlap is left out when that unit and the next one together would not
-    fit, since a chunk of the overlap alone would only repeat it.
+    The overlap is left out only when that unit and the next one together would
+    not fit, which happens only across a run of blank lines, since a chunk of
+    the overlap alone would only repeat it.
     """
     chunks: list[_Span] = []
     first = 0

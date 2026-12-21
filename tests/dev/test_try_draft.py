@@ -125,3 +125,17 @@ def test_a_draft_that_was_never_sent_says_so_and_exits_2(serve: Serve) -> None:
     assert output == (
         "The draft was not checked: could not reach the model server. Is Ollama running?\n"
     )
+
+
+def test_an_empty_draft_says_nothing_was_sent_and_exits_2(
+    serve: Serve, requests: list[httpx.Request], tmp_path: Path
+) -> None:
+    serve(_reply('{"proposals": []}'))
+    draft = tmp_path / "draft.md"
+    draft.write_text("  \n\n", encoding="utf-8")
+
+    exit_code, output = _run(str(draft))
+
+    assert exit_code == 2
+    assert output == "The draft is empty: nothing was sent.\n"
+    assert requests == []

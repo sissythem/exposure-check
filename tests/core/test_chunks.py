@@ -1,3 +1,5 @@
+import itertools
+
 import pytest
 
 from exposure_check.core.chunks import MAX_CHUNK_CHARS, Chunk, split_draft
@@ -74,13 +76,28 @@ def test_a_paragraph_with_no_line_ends_is_cut_at_sentence_ends() -> None:
     assert "".join(c.text for c in _without_overlap(chunks, draft)) == draft
 
 
-def test_a_paragraph_with_no_breaks_at_all_is_cut_at_the_limit() -> None:
+def test_text_with_no_breaks_at_all_is_cut_with_an_overlap_at_each_cut() -> None:
+    # A word across any cut is whole in one chunk, because each chunk after
+    # the first starts with the last half of the one before.
     draft = "x" * 250
 
     chunks = split_draft(draft, max_chars=100)
 
-    assert [len(c.text) for c in chunks] == [100, 100, 50]
-    assert [c.start for c in chunks] == [0, 100, 200]
+    assert [(c.start, len(c.text)) for c in chunks] == [(0, 100), (50, 100), (100, 100), (150, 100)]
+
+
+def test_lines_without_blank_lines_between_them_overlap_by_a_line() -> None:
+    # How a word processor's text export often looks: one line a paragraph.
+    lines = [_paragraph(word, 40) + "\n" for word in ["ant", "bee", "cat", "dog", "eel", "fox"]]
+    draft = "".join(lines)
+
+    chunks = split_draft(draft, max_chars=100)
+
+    assert len(chunks) > 1
+    assert all(len(c.text) <= 100 for c in chunks)
+    for before, after in itertools.pairwise(chunks):
+        last_line = before.text.splitlines(keepends=True)[-1]
+        assert after.text.startswith(last_line)
 
 
 def test_the_default_chunk_size_comes_from_the_context_budget() -> None:

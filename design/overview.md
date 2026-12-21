@@ -98,8 +98,10 @@ match details in the text against the few people who could have known them.
 become a leak or a way in:
 
 - **The model server is trusted, not proven.** exposure-check connects only to a literal
-  loopback address, ignores proxy settings from the environment, follows no redirects, and sends
-  no draft until the server says the model is local (no `remote_host` in `/api/show`). That
+  loopback address, ignores proxy settings from the environment, follows no redirects, refuses a
+  model whose name marks it as a cloud model (`:cloud`, or a tag ending in `-cloud`), and sends
+  no draft until the server says the model is local (no `remote_host` or `remote_model` in
+  `/api/show`). That
   proves where the draft goes first, not what the server does next: a misconfigured or
   compromised Ollama could still forward it. The README says so and shows how to turn Ollama's
   cloud features off.
@@ -142,13 +144,14 @@ flowchart LR
 - **Inspectors** read one kind of file and return observations: plain facts such as "XMP field
   `dc:creator` is set" with its value and where it was found. They decide nothing.
 - **The draft reader** splits the draft at paragraphs into chunks that fit the model's context,
-  each overlapping the one before by a paragraph. It sends each one wrapped in `<draft>` tags with
+  each overlapping the one before by a paragraph (or a line, or a sentence, where paragraphs are
+  long). It sends each one wrapped in `<draft>` tags with
   a short prompt, and asks for output that matches a JSON schema: for each concern, one or more
   exact passages from the draft (a team, a date and a gender may sit in three sentences) and a
   category. The number and length of proposals are capped. The model has no tools, so injected
   text cannot act; it can still hide a detail or spoil a chunk, which is why a failed chunk counts
-  as not checked. A draft that could not be sent at all (no server, a missing or remote model) is
-  reported as not checked, never as a draft with nothing found.
+  as not checked. A draft that could not be sent at all (an empty draft, no server, a missing,
+  cloud or remote model) is reported as not checked, never as a draft with nothing found.
 - **The core** is plain Python over data, with no I/O. Its rules turn observations into findings,
   and it checks each model proposal before showing it. What code can check, it decides: every
   passage must appear in the draft exactly (code finds where), and the category must be in a
@@ -171,8 +174,10 @@ open-weight models we want to compare. The reasons, and the alternatives, are in
 `design/decisions.md`.
 
 Ollama can also run cloud models, which send the prompt to ollama.com. exposure-check guards
-against that in code: it refuses a server address that is not loopback, and asks the server about
-the model (`/api/show`) and refuses one that reports a remote host. The README will also tell
+against that in code: it refuses a server address that is not loopback and a model whose name
+marks it as a cloud model, and asks the server about the model (`/api/show`) and refuses one that
+reports a remote host. These checks read names and what the server says, so the server remains a
+trust assumption. The README will also tell
 users how to turn Ollama's cloud features off.
 
 Which model is the default is decided by measurement, not taste: the first slice builds a small

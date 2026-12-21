@@ -63,6 +63,8 @@ def render_check(check: ProposalCheck) -> str:
 def render_read(read: DraftRead | DraftRefused) -> str:
     """A whole draft read by the model, or why it was not read at all."""
     if isinstance(read, DraftRefused):
+        if read.reason is RefusalReason.DRAFT_EMPTY:
+            return "The draft is empty: nothing was sent."
         return f"The draft was not checked: {_refusal_text(read.reason)}"
     noun = "chunk" if read.chunk_count == 1 else "chunks"
     lines = [f"The draft was sent in {read.chunk_count} {noun}.", _FINDINGS]
@@ -167,16 +169,22 @@ def _not_checked_text(reason: NotCheckedReason) -> str:
 
 
 def _refusal_text(reason: RefusalReason) -> str:
+    # One return, so the table stays one exhaustive match.
     match reason:
+        case RefusalReason.DRAFT_EMPTY:
+            text = "the draft is empty, so nothing was sent."
+        case RefusalReason.MODEL_IS_CLOUD:
+            text = "the model's name marks it as a cloud model, so the draft was not sent."
         case RefusalReason.HOST_NOT_LOOPBACK:
-            return "the model server must be at a literal loopback address, such as 127.0.0.1."
+            text = "the model server must be at a literal loopback address, such as 127.0.0.1."
         case RefusalReason.SERVER_UNREACHABLE:
-            return "could not reach the model server. Is Ollama running?"
+            text = "could not reach the model server. Is Ollama running?"
         case RefusalReason.MODEL_NOT_FOUND:
-            return "the model server does not have this model. Pull it with `ollama pull`."
+            text = "the model server does not have this model. Pull it with `ollama pull`."
         case RefusalReason.MODEL_IS_REMOTE:
-            return "the model server runs this model somewhere else, so the draft was not sent."
+            text = "the model server runs this model somewhere else, so the draft was not sent."
         case RefusalReason.SERVER_REPLY_UNUSABLE:
-            return "the model server's answer about the model could not be used."
+            text = "the model server's answer about the model could not be used."
         case _:
             assert_never(reason)
+    return text

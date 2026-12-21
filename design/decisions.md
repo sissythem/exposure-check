@@ -78,8 +78,10 @@ shape we ask for.
 
 **Costs:** Ollama can run cloud models, which send the prompt off the machine. The adapter
 accepts only a literal loopback address, ignores proxy settings from the environment
-(`trust_env=False`), follows no redirects, limits the size and time of each reply, and sends no
-draft until `/api/show` reports no `remote_host` for the model. Ollama also has a local-only
+(`trust_env=False`), follows no redirects, limits the size and time of each reply, refuses a
+model whose name marks it as a cloud model (a tag of `cloud`, or one ending in `-cloud`), and
+sends no draft until `/api/show` reports no `remote_host` or `remote_model` for the model. See
+the 2026-12-21 entry "cloud models are refused by name too". Ollama also has a local-only
 setting (`disable_ollama_cloud` in `~/.ollama/server.json`), which the README will describe.
 
 These checks prove where the draft goes first, not what the server does with it, so the server is
@@ -558,8 +560,8 @@ tokens today. Two characters a token is half of what English uses, so a chunk of
 Greek still fits. Chinese or Japanese text can run near one character a token and would not.
 
 **Never cut silently:** each request also sends `truncate: false` and `shift: false`. Without
-them Ollama drops the start of a prompt that is too long, which would drop our instructions, and
-shifts the context when a reply runs long. With them it refuses the prompt (the chunk is not
+them Ollama drops part of a prompt that is too long or shifts the context when a reply runs long,
+and either can lose text the model should have read. With them it refuses the prompt (the chunk is not
 checked) or stops the reply with `done_reason: "length"` (cut short, not checked). Both fields
 are in Ollama's current API types; an older server ignores them, and then the limit above is the
 only guard.
@@ -571,19 +573,25 @@ cannot think, but accepts `false`.
 
 ## 2026-12-21: chunks split at paragraphs and overlap by one
 
-**Chosen:** `core/chunks.py` splits the draft at blank lines into chunks of at most 10,240
-characters. Each chunk after the first starts with the last paragraph of the one before. A
-paragraph longer than a chunk is cut at the last line end that fits, else the last sentence end,
-else at the limit itself. Each chunk is an exact slice of the draft and knows where it starts. A
-draft of only whitespace gives no chunks.
+**Chosen:** `core/chunks.py` cuts the draft into units and packs them into chunks of at most
+10,240 characters. A unit is a paragraph, split at blank lines. A paragraph longer than half a
+chunk is cut into its lines, a line longer than that into sentences, and a sentence longer than
+that into pieces of half a chunk. Each chunk after the first starts with the last unit of the one
+before. Each chunk is an exact slice of the draft and knows where it starts. A draft of only
+whitespace gives no chunks.
 
 **Why:** a paragraph is the unit a detail usually sits in, and the overlap lets a detail that
-spans the break between two chunks be seen whole once. Keeping each chunk an exact slice means
-nothing is changed and places map straight back.
+spans the break between two chunks be seen whole once. Capping units at half a chunk means a unit
+and the next one always fit together, so there is an overlap at every break, including drafts
+whose paragraphs are separated by single line ends (as a word processor's text export often
+gives) and text that has to be cut anywhere, where the overlap is half a chunk and a word across
+the cut is whole in one chunk. Keeping each chunk an exact slice means nothing is changed and
+places map straight back.
 
-**Limits:** a concern spread over paragraphs further apart than one chunk is not seen together;
-the plan already names this risk. The overlap is skipped when the last paragraph and the next one
-would not fit in a chunk together, since a chunk of the overlap alone only repeats it.
+**Limits:** a concern spread over text further apart than one chunk is not seen together; the
+plan already names this risk. The overlap is skipped only when a run of blank lines between two
+paragraphs is so long that they do not fit in a chunk together. Line ends must be `\n`; the draft
+reader of piece 5 reads text in Python's text mode, which turns `\r\n` and `\r` into `\n`.
 
 ## 2026-12-21: limits on time and size for each request
 
@@ -622,6 +630,12 @@ shape is malformed; both leave the chunk not checked. Every other key is ignored
 reply must be a JSON object, and a model is refused when `remote_host` or `remote_model` is
 present with any value other than an empty string or null.
 
+**Read strictly as JSON:** a key given twice in any object makes the reply malformed (a refusal
+for `/api/show`), because `json.loads` keeps the last one: `{"remote_host": "https://...",
+"remote_host": ""}` would otherwise read as a local model. Nesting too deep and integers too long
+for Python, which make `json.loads` raise `RecursionError` or a plain `ValueError`, are malformed
+too, rather than a crash with a traceback.
+
 **Why ignore unknown keys:** the envelope is Ollama's, not ours, and it grows between versions
 (timings, `thinking`, log probabilities). Rejecting it would break the tool on each Ollama
 release, and none of those keys changes what we use. The model's own content is ours, so it is
@@ -629,7 +643,9 @@ parsed strictly against the schema.
 
 ## 2026-12-21: the reply's schema and parser live in the core
 
-**Chosen:** `core/reply.py` holds `reply_schema()`, built from `CategoryKey` and the caps with
+**Chosen:** `core/json_text.py` turns JSON text into a value or one of two fixed errors (not
+JSON, or a key given twice), for both the model's reply and Ollama's envelope. `core/reply.py`
+holds `reply_schema()`, built from `CategoryKey` and the caps with
 `additionalProperties: false` and the required keys, and `parse_reply`, moved from
 `dev check-proposals`. Both the adapter's read and `dev check-proposals` use it. Its errors name
 the place ("Proposal 3 `passages`") and never a value, and a key given twice is refused too,
@@ -656,18 +672,41 @@ finding.
 
 **A read and a refusal are different types:** `read_draft` returns a `DraftRead` (findings, model
 errors, the chunks not checked and why) or a `DraftRefused` (one reason, no findings field). A
-refusal happens before any chunk is sent: an address that is not loopback, a server that cannot
-be reached, a model that is not there or is served remotely, or an answer from `/api/show` that
-cannot be used. It cannot be read as a draft with nothing found.
+refusal happens before any chunk is sent: an address that is not loopback, a model whose name
+marks it as a cloud model, a draft with nothing but whitespace in it, a server that cannot be
+reached, a model that is not there or is served remotely, or an answer from `/api/show` that
+cannot be used. The first three are refused before any request at all. It cannot be read as a draft with nothing found.
 
 ## 2026-12-21: `dev try-draft` uses qwen3:4b for now
 
 **Chosen:** `uv run --locked dev try-draft examples/draft.md [--model NAME]` reads the draft
 through the real adapter and prints the findings, the model errors and the chunks not checked,
 with our descriptions and never the model's words. It exits 1 when something was found, 2 when
-any chunk was not checked or the draft was refused, and 3 for both. Model errors alone do not
+any chunk was not checked or the draft was refused, and 3 for both. An empty draft prints "The
+draft is empty: nothing was sent." and exits 2, because a run that checks nothing does not
+exit 0. Model errors alone do not
 change the exit code, as the per-proposal caps give model errors only. The default model is
 qwen3:4b, picked by the owner to fit a 6 GB graphics card.
 
 **Provisional:** piece 4 compares models against gates set before the run and records the
 default by digest. Until then qwen3:4b is only the model the example is tried with.
+
+## 2026-12-21: cloud models are refused by name too
+
+**Chosen:** before any request, `read_draft` refuses a model whose tag, the part after the last
+`:`, trimmed and in lower case, is `cloud` or ends in `-cloud` (`gpt-oss:cloud`,
+`gpt-oss:120b-cloud`). The refusal has its own reason, `model_is_cloud`.
+
+**Why:** Ollama forwards a chat for a model named with the `cloud` tag to ollama.com, and its
+`/api/show` reply for such a name need not carry `remote_host`, so the check of `/api/show` alone
+could let the draft leave the machine. The name is ours to read before anything is sent. Tags
+ending in `-cloud` are how Ollama names its cloud models, and refusing them costs nothing when
+the model is in any case remote.
+
+**Not done, a later option:** Ollama accepts a `:local` suffix that refuses to run a model
+anywhere but on this machine. It would be a stronger guard, but its behaviour can only be checked
+against a real server, so it waits until the adapter is tried on one.
+
+**Still a trust assumption:** these checks are on names and on what the server says. A server
+that lies, or a model set up to forward under an ordinary name, could still send the draft on.
+The overview's threat model says so.

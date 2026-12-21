@@ -10,7 +10,6 @@ caps, so a reply past `MAX_PROPOSALS` still reaches it and is counted rather
 than rejected whole.
 """
 
-import json
 from enum import StrEnum
 from typing import Final, cast
 
@@ -21,6 +20,7 @@ from exposure_check.core.draft import (
     CategoryKey,
     Proposal,
 )
+from exposure_check.core.json_text import DuplicateKeyError, NotJsonError, parse_json
 
 _PROPOSALS: Final = "proposals"
 _CATEGORY: Final = "category"
@@ -91,30 +91,16 @@ _REPLY: Final = "The reply"
 def parse_reply(text: str) -> tuple[Proposal, ...]:
     """Parse one reply. Raises `ReplyFormatError` on any other shape."""
     try:
-        data: object = json.loads(text, object_pairs_hook=_no_duplicate_keys)
-    except json.JSONDecodeError:
-        # The decoder's message quotes the text around the error.
-        raise ReplyFormatError(_REPLY, Problem.NOT_JSON) from None
-    except _DuplicateKeyError:
+        data = parse_json(text)
+    except DuplicateKeyError:
         raise ReplyFormatError(_REPLY, Problem.DUPLICATE_KEY) from None
+    except NotJsonError:
+        raise ReplyFormatError(_REPLY, Problem.NOT_JSON) from None
     fields = _object(data, _REPLY, allowed={_PROPOSALS})
     items = _required(fields, _PROPOSALS, _REPLY)
     if not isinstance(items, list):
         raise ReplyFormatError(_REPLY, Problem.NOT_A_LIST, key=_PROPOSALS)
     return tuple(_proposal(item, index) for index, item in enumerate(cast(list[object], items)))
-
-
-class _DuplicateKeyError(Exception):
-    pass
-
-
-def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    # json.loads keeps the last of two equal keys, so a reply could show one
-    # category to a reader of the raw text and another to us.
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise _DuplicateKeyError
-    return fields
 
 
 def _proposal(item: object, index: int) -> Proposal:

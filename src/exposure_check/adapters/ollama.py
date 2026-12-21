@@ -12,7 +12,6 @@ model is kept, because each can quote a URL, the draft or the reply.
 """
 
 import ipaddress
-import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -31,6 +30,7 @@ from exposure_check.core.draft_read import (
     RefusalReason,
     combine,
 )
+from exposure_check.core.json_text import JsonTextError, parse_json
 from exposure_check.core.prompt import build_messages
 from exposure_check.core.reply import reply_schema
 
@@ -121,6 +121,18 @@ def server_url(server: Server) -> str:
     return f"http://{url_host}:{server.port}"
 
 
+def is_cloud_model(model: str) -> bool:
+    """Whether Ollama would run `model` on ollama.com, judged from its name alone.
+
+    Ollama sends a chat for a model whose tag is `cloud` (`gpt-oss:cloud`) to
+    ollama.com, and its `/api/show` reply need not say so. Tags such as
+    `120b-cloud` name cloud models too. Both are refused before any request.
+    """
+    _, colon, tag = model.rpartition(":")
+    tag = tag.strip().lower()
+    return bool(colon) and (tag == "cloud" or tag.endswith("-cloud"))
+
+
 def read_draft(
     draft: str,
     *,
@@ -131,14 +143,20 @@ def read_draft(
 ) -> DraftRead | DraftRefused:
     """Send each chunk of `draft` to `model`, and combine what comes back.
 
+    `draft` must already have its line endings as `\n`, as Python's text
+    reading gives them; a `\r` would hide paragraph breaks from the chunker.
     `transport` replaces the network in tests, and `clock` the time.
     """
     try:
         base_url = server_url(server)
     except NotLoopbackError:
         return DraftRefused(reason=RefusalReason.HOST_NOT_LOOPBACK)
-    template = _prompt_template()
+    if is_cloud_model(model):
+        return DraftRefused(reason=RefusalReason.MODEL_IS_CLOUD)
     chunks = split_draft(draft)
+    if not chunks:
+        return DraftRefused(reason=RefusalReason.DRAFT_EMPTY)
+    template = _prompt_template()
     with _client(base_url, transport) as client:
         session = _Session(client, clock)
         refusal = _check_model(session, model)
@@ -156,9 +174,11 @@ def _prompt_template() -> str:
 
 
 def _client(base_url: str, transport: httpx.BaseTransport | None) -> httpx.Client:
-    # A transport is always given, so httpx never builds one from the proxy
-    # variables in the environment, and `trust_env=False` keeps it from
-    # reading them (or .netrc) for anything else.
+    # A transport is always given, built here with `trust_env=False` so it
+    # reads no SSL settings from the environment, and httpx builds no proxy
+    # from HTTP_PROXY or ALL_PROXY when it has a transport. The client's own
+    # `trust_env=False` is belt and braces: in httpx 0.29 it acts only when no
+    # transport is given.
     return httpx.Client(
         base_url=base_url,
         transport=transport or httpx.HTTPTransport(trust_env=False, retries=0),
@@ -327,9 +347,11 @@ def _check_status(response: httpx.Response) -> None:
 
 def _json(raw: bytes) -> object:
     try:
-        return cast(object, json.loads(raw.decode("utf-8")))
-    except UnicodeDecodeError, json.JSONDecodeError:
-        # Both messages quote the bytes they could not read.
+        return parse_json(raw.decode("utf-8"))
+    # The decoder's message quotes the bytes it could not read. A key given
+    # twice is malformed too: `{"remote_host": "...", "remote_host": ""}`
+    # must not read as a local model.
+    except UnicodeDecodeError, JsonTextError:
         raise _RequestFailedError(_Failure.MALFORMED) from None
 
 

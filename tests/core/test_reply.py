@@ -56,6 +56,13 @@ def test_the_parser_checks_shape_not_caps() -> None:
     [
         pytest.param("{not json Wilhelmina", "The reply is not valid JSON.", id="not JSON"),
         pytest.param('["Wilhelmina"]', "The reply must be a JSON object.", id="not an object"),
+        pytest.param("[" * 200_000, "The reply is not valid JSON.", id="nesting past the limit"),
+        pytest.param("1" * 5000, "The reply is not valid JSON.", id="a number past the limit"),
+        pytest.param(
+            '{"proposals": [{"category": "timing", "category": "place", "passages": []}]}',
+            "The reply has a key more than once.",
+            id="duplicate key in a proposal",
+        ),
         pytest.param(
             '{"Wilhelmina": 1}', "The reply has a key the format does not allow.", id="unknown key"
         ),

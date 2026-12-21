@@ -56,6 +56,16 @@ def test_the_same_finding_from_overlapping_chunks_is_shown_once() -> None:
     assert read.findings[0].sources == (Source(chunk=0, proposal=0), Source(chunk=1, proposal=1))
 
 
+def test_the_same_passages_in_another_order_are_the_same_finding() -> None:
+    first = ("timing", ["14 March", "the night shift"])
+    second = ("timing", ["the night shift", "14 March"])
+
+    read = combine(DRAFT, CHUNKS, [_reply(first), _reply(second)])
+
+    (finding,) = read.findings
+    assert finding.sources == (Source(chunk=0, proposal=0), Source(chunk=1, proposal=0))
+
+
 def test_a_passage_from_outside_its_chunk_is_a_model_error_even_if_the_draft_has_it() -> None:
     # The model must quote what it was shown: chunk 0 does not hold "April".
     read = combine(DRAFT, CHUNKS, [_reply(("timing", ["in April"])), _reply()])

@@ -41,9 +41,11 @@ class NotCheckedReason(StrEnum):
 
 
 class RefusalReason(StrEnum):
-    """Why no chunk of the draft was sent at all."""
+    """Why no chunk of the draft was sent at all. An empty draft is one: nothing was checked."""
 
     HOST_NOT_LOOPBACK = "host_not_loopback"
+    MODEL_IS_CLOUD = "model_is_cloud"
+    DRAFT_EMPTY = "draft_empty"
     SERVER_UNREACHABLE = "server_unreachable"
     MODEL_NOT_FOUND = "model_not_found"
     MODEL_IS_REMOTE = "model_is_remote"
@@ -167,7 +169,8 @@ def _check_chunk(draft: str, chunk: Chunk, reply: ChunkReply) -> _ChunkOutcome:
 
 def _add(findings: dict[tuple[str, tuple[str, ...]], ReadFinding], finding: ReadFinding) -> None:
     """Add a finding, or add its source to the same finding from an earlier chunk."""
-    key = (finding.category.key, tuple(passage.text for passage in finding.passages))
+    # Sorted, so the same passages in another order are the same finding.
+    key = (finding.category.key, tuple(sorted(passage.text for passage in finding.passages)))
     earlier = findings.get(key)
     if earlier is None:
         findings[key] = finding

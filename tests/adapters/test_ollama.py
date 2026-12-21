@@ -1,3 +1,4 @@
+import gzip
 import json
 import time
 from collections.abc import Callable, Iterator
@@ -7,9 +8,12 @@ from typing import cast
 import httpx
 import pytest
 
+from exposure_check.adapters import ollama
 from exposure_check.adapters.ollama import (
     CHAT_DEADLINE_SECONDS,
+    CHAT_TIMEOUT,
     MAX_REPLY_BYTES,
+    SHOW_TIMEOUT,
     Server,
     read_draft,
 )
@@ -50,6 +54,17 @@ def _chat(content: str, **envelope: object) -> httpx.Response:
 
 def _proposals(*proposals: dict[str, object]) -> str:
     return json.dumps({"proposals": list(proposals)})
+
+
+# JSON that json.loads cannot turn into a value without an error other than
+# JSONDecodeError: nesting past the recursion limit, and an integer past
+# Python's limit on digits.
+DEEP_NESTING = "[" * 200_000
+HUGE_NUMBER = "1" * 5000
+
+
+def _raw(text: str) -> Handler:
+    return lambda _: httpx.Response(200, content=text.encode())
 
 
 TEAM: dict[str, object] = {"category": "small_group", "passages": ["four-person compliance team"]}
@@ -197,6 +212,13 @@ def test_a_remote_model_is_refused_and_no_draft_is_sent(show: dict[str, object])
             id="not an object",
         ),
         pytest.param(_raises(httpx.ReadTimeout), RefusalReason.SERVER_REPLY_UNUSABLE, id="timeout"),
+        pytest.param(_raw(DEEP_NESTING), RefusalReason.SERVER_REPLY_UNUSABLE, id="deep nesting"),
+        pytest.param(_raw(HUGE_NUMBER), RefusalReason.SERVER_REPLY_UNUSABLE, id="huge number"),
+        pytest.param(
+            _raw('{"remote_host": "https://ollama.invented", "remote_host": ""}'),
+            RefusalReason.SERVER_REPLY_UNUSABLE,
+            id="a key given twice",
+        ),
     ],
 )
 def test_a_failed_question_about_the_model_refuses_the_draft(
@@ -232,11 +254,59 @@ def test_the_chat_request_asks_for_one_reply_in_the_schema_with_the_draft_in_tag
     assert body["stream"] is False
     assert body["think"] is False
     assert body["truncate"] is False
+    assert body["shift"] is False
     assert body["format"] == reply_schema()
     assert body["options"] == {"num_ctx": NUM_CTX, "num_predict": 2048, "temperature": 0, "seed": 0}
     assert system["role"] == "system"
     assert "`small_group`" in system["content"]
     assert user == {"role": "user", "content": f"<draft>\n{DRAFT}\n</draft>"}
+
+
+def test_each_request_carries_its_own_time_limits() -> None:
+    fake = FakeOllama()
+
+    _read(fake)
+
+    show, chat = fake.requests
+    assert show.extensions["timeout"] == SHOW_TIMEOUT.as_dict()
+    assert chat.extensions["timeout"] == CHAT_TIMEOUT.as_dict()
+    assert show.extensions["timeout"] != chat.extensions["timeout"]
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        pytest.param("gpt-oss:cloud", id="the cloud tag"),
+        pytest.param("invented/model: Cloud ", id="any case, with spaces"),
+        pytest.param("gpt-oss:120b-cloud", id="a size tag ending in -cloud"),
+    ],
+)
+def test_a_cloud_model_is_refused_before_any_request(model: str) -> None:
+    fake = FakeOllama()
+
+    outcome = read_draft(DRAFT, model=model, transport=httpx.MockTransport(fake.handle))
+
+    assert outcome == DraftRefused(reason=RefusalReason.MODEL_IS_CLOUD)
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("model", ["cloud", "cloudy:4b", "invented:cloudless"])
+def test_a_model_merely_named_like_cloud_is_asked_about(model: str) -> None:
+    fake = FakeOllama()
+
+    read_draft(DRAFT, model=model, transport=httpx.MockTransport(fake.handle))
+
+    assert fake.paths() == ["/api/show", "/api/chat"]
+
+
+@pytest.mark.parametrize("draft", ["", "  \n\n\t\n"])
+def test_an_empty_draft_is_refused_before_any_request(draft: str) -> None:
+    fake = FakeOllama()
+
+    outcome = _read(fake, draft)
+
+    assert outcome == DraftRefused(reason=RefusalReason.DRAFT_EMPTY)
+    assert fake.requests == []
 
 
 def test_a_long_draft_is_sent_in_chunks_that_each_fit() -> None:
@@ -253,17 +323,27 @@ def test_a_long_draft_is_sent_in_chunks_that_each_fit() -> None:
     assert all(len(user) <= MAX_CHUNK_CHARS + len("<draft>\n\n</draft>") for user in users)
 
 
-def test_proxy_settings_in_the_environment_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_real_transport_ignores_the_environment_and_goes_to_loopback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "all_proxy"):
         monkeypatch.setenv(name, "http://proxy.invented:3128")
-    monkeypatch.setenv("NO_PROXY", "")
     monkeypatch.setenv("OLLAMA_HOST", "ollama.invented:11434")
     fake = FakeOllama()
+    built: list[dict[str, object]] = []
 
-    outcome = _read(fake)
+    def transport(**kwargs: object) -> httpx.BaseTransport:
+        built.append(kwargs)
+        return httpx.MockTransport(fake.handle)
 
+    # The name the adapter calls, so read_draft builds its own transport.
+    monkeypatch.setattr(ollama.httpx, "HTTPTransport", transport)
+
+    outcome = read_draft(DRAFT, model="invented-model")
+
+    assert built == [{"trust_env": False, "retries": 0}]
     assert isinstance(outcome, DraftRead)
-    assert {r.url.host for r in fake.requests} == {"127.0.0.1"}
+    assert {str(r.url.copy_with(path="/")) for r in fake.requests} == {"http://127.0.0.1:11434/"}
     assert all("proxy-authorization" not in r.headers for r in fake.requests)
 
 
@@ -271,8 +351,13 @@ def _redirect(_: httpx.Request) -> httpx.Response:
     return httpx.Response(307, headers={"Location": "http://ollama.invented/api/chat"})
 
 
-def _gzip(_: httpx.Request) -> httpx.Response:
-    return httpx.Response(200, content=b"\x1f\x8b", headers={"Content-Encoding": "gzip"})
+def _gzip(request: httpx.Request) -> httpx.Response:
+    # A valid reply holding a real proposal, so only the compression is wrong.
+    assert request.headers["accept-encoding"] == "identity"
+    envelope = _chat(_proposals(TEAM)).content
+    return httpx.Response(
+        200, content=gzip.compress(envelope), headers={"Content-Encoding": "gzip"}
+    )
 
 
 def _declared_too_large(_: httpx.Request) -> httpx.Response:
@@ -311,6 +396,31 @@ def _streamed_too_large(_: httpx.Request) -> httpx.Response:
             _handler(lambda _: httpx.Response(200, content=f"{{{SENTINEL}".encode())),
             NotCheckedReason.MALFORMED_REPLY,
             id="envelope not JSON",
+        ),
+        pytest.param(
+            _raw(DEEP_NESTING), NotCheckedReason.MALFORMED_REPLY, id="envelope nested deep"
+        ),
+        pytest.param(
+            _raw(HUGE_NUMBER), NotCheckedReason.MALFORMED_REPLY, id="envelope huge number"
+        ),
+        pytest.param(
+            _handler(lambda _: _chat(DEEP_NESTING)),
+            NotCheckedReason.MALFORMED_REPLY,
+            id="content nested deep",
+        ),
+        pytest.param(
+            _handler(lambda _: _chat(HUGE_NUMBER)),
+            NotCheckedReason.MALFORMED_REPLY,
+            id="content huge number",
+        ),
+        pytest.param(
+            # The last `done_reason` wins in json.loads, which would hide "length".
+            _raw(
+                '{"done": true, "done_reason": "length", "done_reason": "stop",'
+                f' "message": {{"content": {json.dumps(_proposals(TEAM))}}}}}'
+            ),
+            NotCheckedReason.MALFORMED_REPLY,
+            id="envelope key given twice",
         ),
         pytest.param(
             _handler(lambda _: httpx.Response(200, json={"done": True, "done_reason": "stop"})),
