@@ -21,7 +21,7 @@ uv run --locked dev check-proposals examples/draft.md examples/draft-proposals.j
 `draft.md` is an invented news story. `draft-proposals.json` is what a model might propose about
 it: each proposal names one of our categories and quotes one or more passages from the draft.
 The command keeps a proposal only if its category is in our table and every passage appears in
-the draft exactly, and shows each kept one with our description of its category and every place
+the draft exactly (a run of whitespace may match any other), and shows each kept one with our description of its category and every place
 its passages appear. Here proposals 0 to 3 are kept, and "board meeting" is found in two places.
 Proposal 4 quotes words that are not in the draft, proposal 5 names a category we do not have,
 and proposal 6 uses a curly quote where the draft has a straight one, so all three are model
@@ -47,7 +47,7 @@ It needs [Ollama](https://ollama.com) running on 127.0.0.1:11434 with the model 
 (`ollama pull qwen3:4b`). qwen3:4b is a provisional default; `--model NAME` tries another. What it
 finds depends on the model, so no output is shown here. `draft.md` is wrapped at a fixed width,
 and a model tends to quote a passage that crosses a line end with a space where the draft has a
-line break. Passages are matched exactly, so such a proposal is shown as a model error.
+line break. Such a passage still matches, and the finding shows the draft's own text.
 
 Without a server it prints only that the draft was not checked, because the model server could not
 be reached, and exits 2.

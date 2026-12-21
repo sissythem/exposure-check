@@ -66,6 +66,19 @@ def test_the_same_passages_in_another_order_are_the_same_finding() -> None:
     assert finding.sources == (Source(chunk=0, proposal=0), Source(chunk=1, proposal=0))
 
 
+def test_the_same_passage_spaced_differently_is_the_same_finding_shown_as_the_draft_has_it() -> (
+    None
+):
+    first = ("timing", ["during  the night shift"])
+    second = ("timing", ["during the\nnight shift"])
+
+    read = combine(DRAFT, CHUNKS, [_reply(first), _reply(second)])
+
+    (finding,) = read.findings
+    assert finding.sources == (Source(chunk=0, proposal=0), Source(chunk=1, proposal=0))
+    assert [passage.text for passage in finding.passages] == ["during the night shift"]
+
+
 def test_a_passage_from_outside_its_chunk_is_a_model_error_even_if_the_draft_has_it() -> None:
     # The model must quote what it was shown: chunk 0 does not hold "April".
     read = combine(DRAFT, CHUNKS, [_reply(("timing", ["in April"])), _reply()])

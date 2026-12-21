@@ -47,7 +47,7 @@ the plan lands; until then, review holds them.
 - **A file that could not be checked is never reported as clean.** It is listed as not checked,
   and the exit code carries flag 2. (tests, from piece 5)
 - **The model proposes, code decides.** A proposal is kept only if every passage appears in the
-  draft exactly and its category is in the core's table. Draft findings are shown with our
+  draft exactly, apart from runs of whitespace, and its category is in the core's table. Draft findings are shown with our
   category description, never the model's wording. No output ever calls a file or draft safe.
   (tests, from piece 2; review)
 - **Every input file is read in a worker process** with a timeout and a memory limit, because

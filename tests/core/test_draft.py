@@ -45,9 +45,14 @@ def _proposal(*passages: str, category: str = "small_group") -> Proposal:
             id="different case",
         ),
         pytest.param(
-            _proposal("four-person  compliance team"),
+            _proposal("four-personcompliance team"),
             ModelErrorReason.PASSAGE_NOT_IN_DRAFT,
-            id="different spacing",
+            id="whitespace dropped between words",
+        ),
+        pytest.param(
+            _proposal("four - person compliance team"),
+            ModelErrorReason.PASSAGE_NOT_IN_DRAFT,
+            id="whitespace added inside a word",
         ),
         pytest.param(
             _proposal("\u201cKeep it quiet"),
@@ -140,6 +145,78 @@ def test_overlapping_occurrences_each_count() -> None:
 
     (finding,) = result.findings
     assert [place.start for place in finding.passages[0].places] == [0, 3]
+
+
+WRAPPED = (
+    "The emails came from the only\nengineer on the team who joined that spring.\n"
+    "\n"
+    "She   worked\ton the third floor."
+)
+
+
+@pytest.mark.parametrize(
+    ("passage", "draft_text", "line"),
+    [
+        pytest.param(
+            "the only engineer on the team",
+            "the only\nengineer on the team",
+            1,
+            id="across a line end",
+        ),
+        pytest.param(
+            "that spring. She worked",
+            "that spring.\n\nShe   worked",
+            2,
+            id="across a blank line",
+        ),
+        pytest.param("She worked on", "She   worked\ton", 4, id="doubled spaces and a tab"),
+        pytest.param("the  only\tengineer", "the only\nengineer", 1, id="the passage spaced oddly"),
+        pytest.param("  third floor.\n", "third floor.", 4, id="spaces at either end"),
+    ],
+)
+def test_a_run_of_whitespace_matches_any_other_and_the_draft_text_is_shown(
+    passage: str, draft_text: str, line: int
+) -> None:
+    result = check_proposals(WRAPPED, [_proposal(passage, category="personal_trait")])
+
+    (finding,) = result.findings
+    (found,) = finding.passages
+    assert found.text == draft_text
+    (place,) = found.places
+    assert WRAPPED[place.start : place.end] == draft_text
+    assert place.line == line
+
+
+def test_whitespace_does_not_loosen_quotes_case_or_punctuation() -> None:
+    draft = 'He said "keep it quiet" on\nthe night shift.'
+    proposals = [
+        _proposal("\u201ckeep it quiet\u201d on the night"),
+        _proposal('Keep it quiet" on the night'),
+        _proposal('keep it quiet" on the night shift,'),
+        _proposal('keep it quiet" on the night shift.'),
+    ]
+
+    result = check_proposals(draft, proposals)
+
+    assert [error.proposal for error in result.model_errors] == [0, 1, 2]
+    assert [finding.proposal for finding in result.findings] == [3]
+
+
+def test_a_passage_made_of_pattern_syntax_is_matched_as_text() -> None:
+    draft = "The file was named (draft) v2.*[final]?"
+
+    result = check_proposals(draft, [_proposal("(draft) v2.*[final]?")])
+
+    (finding,) = result.findings
+    assert finding.passages[0].places[0].start == len("The file was named ")
+    assert check_proposals(draft, [_proposal("(d.aft)")]).model_errors
+
+
+def test_overlapping_occurrences_across_different_whitespace_each_count() -> None:
+    result = check_proposals("ha ha\nha", [_proposal("ha ha", category="distinctive_wording")])
+
+    (finding,) = result.findings
+    assert [(place.start, place.end) for place in finding.passages[0].places] == [(0, 5), (3, 8)]
 
 
 def test_kept_proposals_and_model_errors_keep_their_index_in_the_reply() -> None:

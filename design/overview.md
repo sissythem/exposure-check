@@ -154,7 +154,8 @@ flowchart LR
   cloud or remote model) is reported as not checked, never as a draft with nothing found.
 - **The core** is plain Python over data, with no I/O. Its rules turn observations into findings,
   and it checks each model proposal before showing it. What code can check, it decides: every
-  passage must appear in the draft exactly (code finds where), and the category must be in a
+  passage must appear in the draft exactly, except that any run of whitespace matches any other
+  (code finds where, and shows the draft's own text), and the category must be in a
   fixed table. What code cannot check is whether the passage really narrows down a source; that
   stays the model's suggestion, so every draft finding has the same advisory level and is shown
   with the category's own description, written by us, not the model's wording. A proposal that
