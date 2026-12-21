@@ -66,9 +66,7 @@ def test_the_same_passages_in_another_order_are_the_same_finding() -> None:
     assert finding.sources == (Source(chunk=0, proposal=0), Source(chunk=1, proposal=0))
 
 
-def test_the_same_passage_spaced_differently_is_the_same_finding_shown_as_the_draft_has_it() -> (
-    None
-):
+def test_passages_spaced_differently_are_one_finding_with_the_draft_text() -> None:
     first = ("timing", ["during  the night shift"])
     second = ("timing", ["during the\nnight shift"])
 

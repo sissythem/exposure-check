@@ -13,6 +13,7 @@ from exposure_check.core.draft import (
     UnknownCategoryError,
     category_for,
     check_proposals,
+    find_passage,
 )
 
 DRAFT = (
@@ -217,6 +218,19 @@ def test_overlapping_occurrences_across_different_whitespace_each_count() -> Non
 
     (finding,) = result.findings
     assert [(place.start, place.end) for place in finding.passages[0].places] == [(0, 5), (3, 8)]
+
+
+@pytest.mark.parametrize("passage", ["", " ", "\n\t "])
+def test_finding_a_passage_of_only_whitespace_fails_loudly(passage: str) -> None:
+    with pytest.raises(ValueError, match="only whitespace"):
+        find_passage(DRAFT, passage)
+
+
+def test_a_passage_not_found_carries_none_of_the_models_words() -> None:
+    found = find_passage(DRAFT, "the only\u200bengineer")
+
+    assert found.places == ()
+    assert found.text == ""
 
 
 def test_kept_proposals_and_model_errors_keep_their_index_in_the_reply() -> None:

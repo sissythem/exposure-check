@@ -137,7 +137,8 @@ class FoundPassage:
     """A passage found in the draft, with every place it appears.
 
     `text` is the draft's own text at the first place, not the passage as the
-    model sent it: the two can differ in whitespace only.
+    model sent it: the two can differ in whitespace only. It is empty when
+    there are no places.
     """
 
     text: str
@@ -241,6 +242,9 @@ def _passage_shape_error(passages: tuple[str, ...]) -> ModelErrorReason | None:
     return None
 
 
+_ONLY_WHITESPACE: Final = "A passage of only whitespace points at nothing."
+
+
 def find_passage(draft: str, passage: str) -> FoundPassage:
     """Every place `passage` starts in `draft`, overlapping ones included.
 
@@ -251,12 +255,15 @@ def find_passage(draft: str, passage: str) -> FoundPassage:
 
     Overlaps count so that no occurrence is hidden: "ha ha" appears twice in
     "ha ha ha", and the journalist must see both to change either.
+
+    When the passage is not found, `text` is empty, so the model's words are
+    never carried on. Raises `ValueError` for a passage of only whitespace,
+    which would match between any two words: callers check for that first.
     """
-    places: list[Place] = []
     if not passage.split():
-        # A passage of only whitespace would match between any two words.
-        return FoundPassage(text=passage, places=())
+        raise ValueError(_ONLY_WHITESPACE)
     pattern = _whitespace_tolerant(passage)
+    places: list[Place] = []
     line, counted_to = 1, 0
     match = pattern.search(draft)
     while match is not None:
@@ -266,7 +273,7 @@ def find_passage(draft: str, passage: str) -> FoundPassage:
         counted_to = start
         places.append(Place(start=start, end=match.end(), line=line))
         match = pattern.search(draft, start + 1)
-    text = draft[places[0].start : places[0].end] if places else passage
+    text = draft[places[0].start : places[0].end] if places else ""
     return FoundPassage(text=text, places=tuple(places))
 
 
