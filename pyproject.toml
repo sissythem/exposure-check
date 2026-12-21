@@ -1,0 +1,107 @@
+[project]
+name = "exposure-check"
+version = "0.1.0"
+description = "Check what the files and the draft of a story give away about a source, before you publish."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = [
+    "typer>=0.29.5",
+]
+
+[project.scripts]
+exposure-check = "exposure_check.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.18",
+    "pyright[nodejs]>=1.1.414",
+    "pytest>=9.2.0",
+    "pytest-socket>=0.8.1",
+    "ruff>=0.17.8",
+    "zizmor>=1.33.1",
+]
+
+[tool.uv]
+# uv refuses to run outside this range, and setup-uv in CI installs the
+# highest version inside it. Dependabot does not update it.
+required-version = ">=0.14.0,<0.15"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# Rule families, chosen for a tool that reads sensitive files: bugs and
+# security (B, S, BLE, TRY), the suppression rules (PGH, RUF), and idiom.
+select = [
+    "A",    # flake8-builtins
+    "B",    # flake8-bugbear
+    "BLE",  # flake8-blind-except
+    "C4",   # flake8-comprehensions
+    "E",    # pycodestyle errors
+    "ERA",  # eradicate: commented-out code
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "PGH",  # pygrep-hooks: no blanket type: ignore
+    "PL",   # pylint
+    "PT",   # flake8-pytest-style
+    "PTH",  # flake8-use-pathlib
+    "RET",  # flake8-return
+    "RUF",  # ruff's own rules, including unused noqa
+    "S",    # flake8-bandit
+    "SIM",  # flake8-simplify
+    "T20",  # flake8-print
+    "TID",  # flake8-tidy-imports
+    "TRY",  # tryceratops
+    "UP",   # pyupgrade
+    "W",    # pycodestyle warnings
+]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest's assert is how tests check outcomes, and tests compare literal values.
+"tests/**" = ["S101", "PLR2004"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+# Only `# pyright: ignore[rule]` silences an error, never a bare `# type: ignore`.
+enableTypeIgnoreComments = false
+reportUnnecessaryTypeIgnoreComment = "error"
+
+[tool.pytest]
+testpaths = ["tests"]
+# --disable-socket fails any test that opens a socket. A test that needs the
+# local model server will allow 127.0.0.1 alone, with --allow-hosts.
+addopts = ["--disable-socket", "-ra"]
+strict = true
+
+[tool.importlinter]
+root_package = "exposure_check"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "The core does no I/O"
+type = "forbidden"
+source_modules = ["exposure_check.core"]
+# Packages that are not installed yet are still caught, because the import
+# graph is built from import statements. A module of our own must exist to be
+# named here. Pillow is imported as PIL.
+forbidden_modules = [
+    "exposure_check.adapters",
+    "exposure_check.cli",
+    "c2pa",
+    "httpx",
+    "pikepdf",
+    "PIL",
+    "typer",
+]

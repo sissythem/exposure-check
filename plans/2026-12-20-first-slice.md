@@ -122,18 +122,18 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 
 ## Current state
 
-| Piece                         | State   | PR |
-| ----------------------------- | ------- | -- |
-| 1. Tooling                    | planned |    |
-| 2. Draft proposals in core    | planned |    |
-| 3. Ollama adapter             | planned |    |
-| 4. Draft evals, default model | planned |    |
-| 5. Report and command line    | planned |    |
-| 6. Worker processes           | planned |    |
-| 7. Images                     | planned |    |
-| 8. Office properties          | planned |    |
-| 9. Word revisions             | planned |    |
-| 10. PDF metadata              | planned |    |
-| 11. PDF saved more than once  | planned |    |
-| 12. C2PA                      | planned |    |
-| 13. Printer dots              | planned |    |
+| Piece                         | State     | PR |
+| ----------------------------- | --------- | -- |
+| 1. Tooling                    | in review |    |
+| 2. Draft proposals in core    | planned   |    |
+| 3. Ollama adapter             | planned   |    |
+| 4. Draft evals, default model | planned   |    |
+| 5. Report and command line    | planned   |    |
+| 6. Worker processes           | planned   |    |
+| 7. Images                     | planned   |    |
+| 8. Office properties          | planned   |    |
+| 9. Word revisions             | planned   |    |
+| 10. PDF metadata              | planned   |    |
+| 11. PDF saved more than once  | planned   |    |
+| 12. C2PA                      | planned   |    |
+| 13. Printer dots              | planned   |    |

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Lint what CI runs: the GitHub Actions workflows with actionlint, the
+# workflows and the Dependabot config with zizmor, and the scripts in scripts/
+# with shellcheck. Needs Docker for actionlint and shellcheck. CI runs this on
+# every pull request.
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
+
+# Pinned by digest, because a tag can be moved to a different image.
+actionlint_image="rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667"
+
+failed=()
+
+in_actionlint_image() {
+  docker run --rm --network none --volume "$PWD:/repo:ro" --workdir /repo "$@"
+}
+
+echo "==> actionlint"
+if ! in_actionlint_image "$actionlint_image"; then
+  failed+=("actionlint")
+fi
+
+# The actionlint image carries shellcheck, which actionlint uses for `run:`
+# steps; the same copy checks our scripts.
+echo "==> shellcheck"
+if ! in_actionlint_image --entrypoint shellcheck "$actionlint_image" scripts/*; then
+  failed+=("shellcheck")
+fi
+
+# zizmor comes from uv.lock. It runs its online audits only when GH_TOKEN is
+# set, as it is in CI.
+echo "==> zizmor"
+if ! uv run --locked zizmor .github; then
+  failed+=("zizmor")
+fi
+
+if ((${#failed[@]})); then
+  echo "Failed: ${failed[*]}" >&2
+  exit 1
+fi
+echo "Workflow checks passed."

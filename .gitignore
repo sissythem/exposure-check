@@ -16,3 +16,6 @@ htmlcov/
 # Local files
 .env
 .DS_Store
+
+# import-linter
+.import_linter_cache/

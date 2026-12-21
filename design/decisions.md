@@ -294,3 +294,49 @@ that hangs, exhausts memory or crashes.
 container or OS sandbox per file (the real defence against an exploit, but not portable across
 the three systems journalists use). The second stays a later step, and the overview names the
 gap.
+
+## 2026-12-21: two check commands, one for the code and one for what CI runs
+
+**Chosen:** `scripts/check` runs ruff (format and lint), pyright, import-linter and pytest, and
+needs only uv. `scripts/check-workflows` runs actionlint, zizmor and shellcheck over `.github/`
+and `scripts/`, and needs Docker. CI runs both, and the `CI success` job requires both. Each
+script runs every step and then fails if any step failed, so one run lists everything to fix.
+
+**Why:** almost every change is to Python code, and its check should not need Docker. Workflows
+and scripts change rarely, but a mistake there weakens every later check, so CI always lints
+them.
+
+**Tool versions:** all Python tools, zizmor included, come from `uv.lock`, so they are pinned by
+hash. pyright is installed with its `nodejs` extra, so Node.js also comes from the lockfile
+rather than being downloaded when pyright first runs. actionlint has no wheel on PyPI that
+carries its binary, so it runs from its official Docker image pinned by digest. Dependabot does
+not see that digest, the uv version range in `pyproject.toml` or the Python version in
+`.python-version`; they are updated by hand.
+
+**ruff rules:** pyflakes and pycodestyle, plus the families that catch bugs and security
+mistakes (bugbear, bandit, blind except, tryceratops), `PGH` and `RUF`, which reject a type
+suppression without a rule name, and the idiom families listed in `pyproject.toml`.
+
+**Alternatives:** one script that runs everything (every contributor would need Docker); workflow
+lint in CI only (a broken workflow would be found only after a push).
+
+## 2026-12-21: the core's import contract names packages before they are installed
+
+**Chosen:** the import-linter contract forbids `exposure_check.core` from importing
+`exposure_check.adapters`, `exposure_check.cli`, c2pa, httpx, pikepdf, Pillow (`PIL`) and typer,
+directly or through other modules. Only typer is installed so far.
+
+**Why:** import-linter builds its graph from import statements, so an import of a package that is
+not installed still breaks the contract; this was checked by adding `import httpx` and
+`from PIL import Image` to the core. A module of our own, though, must exist to be named, so
+`exposure_check.adapters` is an empty package until piece 3 fills it.
+
+**Rules out:** adding each library to the contract only when its piece arrives, which would leave
+the rule unenforced in exactly the pull request that brings the library in.
+
+## 2026-12-21: a run that checks nothing does not exit 0
+
+**Chosen:** `exposure-check` with no arguments prints its help and exits with code 2.
+
+**Why:** exit 0 means everything was checked and nothing found. A script that calls the tool with
+an empty file list must not read that as a clean result.

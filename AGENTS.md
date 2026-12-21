@@ -1,7 +1,8 @@
 # exposure-check
 
 exposure-check is a local command-line tool that checks the files and the draft a journalist is
-about to publish for details that could expose a source. It is in design: nothing is built yet.
+about to publish for details that could expose a source. It is being built piece by piece from the
+plan below; so far the command only prints its help.
 
 ## The check
 
@@ -9,8 +10,10 @@ about to publish for details that could expose a source. It is in design: nothin
 scripts/check
 ```
 
-Piece 1 of the plan creates it. Once it exists, run it before every commit; CI runs it too, and
-the `CI success` job fails if it fails.
+Run it before every commit. It runs ruff (format and lint), pyright, import-linter and pytest,
+and reports every failure in one run. If you change `.github/` or `scripts/`, also run
+`scripts/check-workflows` (actionlint, zizmor and shellcheck; needs Docker). CI runs both, and the
+`CI success` job fails if either fails.
 
 ## Docs, and when to read them
 

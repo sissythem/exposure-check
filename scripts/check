@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Run every check on the Python code: format, lint, types, the import
+# contract and the tests. Each check runs even if an earlier one failed, so
+# one run shows everything to fix. Exits non-zero if any check failed.
+set -uo pipefail
+
+cd "$(dirname "$0")/.." || exit 1
+
+# --locked fails if uv.lock does not match pyproject.toml, rather than
+# quietly updating it.
+uv sync --locked --quiet || exit 1
+
+failed=()
+
+run() {
+  local name="$1"
+  shift
+  echo "==> $name"
+  if ! uv run --locked --no-sync "$@"; then
+    failed+=("$name")
+  fi
+}
+
+run "format" ruff format --check
+run "lint" ruff check
+run "types" pyright
+run "imports" lint-imports
+run "tests" pytest
+
+if ((${#failed[@]})); then
+  echo "Failed: ${failed[*]}" >&2
+  exit 1
+fi
+echo "All checks passed."
