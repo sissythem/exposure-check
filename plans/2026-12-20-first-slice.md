@@ -55,6 +55,18 @@ Each piece is one pull request that leaves `main` working and adds an invented e
    redirect, a malformed and an oversized reply; `dev try-draft` prints findings for
    `examples/draft.md` from a real local model.
 
+3b. **Passages match across line breaks.** The first real run lost two of five proposals
+    because the model quoted a passage that crosses a line end in a wrapped draft with a space
+    where the draft has a line break. In `core/draft.py`, a passage matches where each run of
+    whitespace in it meets a run of whitespace in the draft; case, quotes, punctuation and every
+    other character still match exactly. Places give the draft's own span, whose length may
+    differ from the passage's, and a finding shows the draft's text, never the model's. A new
+    entry in `design/decisions.md` narrows the 2026-12-21 rule on exact matching. Built before
+    piece 4, so the evals measure the rule that ships.
+    **Done when:** table tests cover a passage across a line end, across a blank line, with a tab
+    or with spaces doubled, with spaces at either end, and a curly quote that is still refused;
+    and `dev try-draft examples/draft.md` keeps the two proposals the first run lost.
+
 4. **Draft evals and the default model.** About 40 invented drafts in `evals/drafts/`, split
    into a development set and a held-back set. They include composite clues across sentences,
    clues across chunk boundaries, decoys (public figures, details shared by many) and quoted
@@ -112,8 +124,8 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 - A detail split across two chunks may be missed; chunks overlap by a paragraph.
 - Quoted hostile text can hide a detail or spoil a chunk; it cannot act, and a spoiled chunk is
   not checked.
-- Passages are matched exactly, so a model that changes spacing loses the proposal; the evals
-  count how often.
+- Passages are matched exactly, so a model that changes spacing loses the proposal. Piece 3b
+  lets a run of whitespace match any other; the evals count how often other changes lose one.
 - Library error messages may quote file content, so errors name the file and the check only.
 
 ## How we know it works
@@ -125,8 +137,9 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | Piece                         | State     | PR |
 | ----------------------------- | --------- | -- |
 | 1. Tooling                    | done      | #2 |
-| 2. Draft proposals in core    | in review | #3 |
-| 3. Ollama adapter             | planned   |    |
+| 2. Draft proposals in core    | done      | #3 |
+| 3. Ollama adapter             | in review | #4 |
+| 3b. Whitespace in passages    | planned   |    |
 | 4. Draft evals, default model | planned   |    |
 | 5. Report and command line    | planned   |    |
 | 6. Worker processes           | planned   |    |
