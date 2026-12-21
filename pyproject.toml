@@ -92,7 +92,9 @@ ban-relative-imports = "all"
 "pytest.mark.enable_socket".msg = "Tests run without sockets; see design/decisions.md."
 
 [tool.pyright]
-include = ["src", "tests", "tools/dev/src"]
+# Every Python file in the repository. pyright's default exclusions skip
+# folders whose names start with a dot, such as .venv.
+include = ["."]
 pythonVersion = "3.14"
 typeCheckingMode = "strict"
 # Only `# pyright: ignore[rule]` silences an error, never a bare `# type: ignore`.

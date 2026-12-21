@@ -2,6 +2,7 @@
 name = "exposure-check-dev"
 version = "0.1.0"
 description = "The checks for working on exposure-check. Not shipped."
+license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = ["typer>=0.29.5"]
 

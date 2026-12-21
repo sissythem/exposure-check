@@ -14,7 +14,8 @@ Run it before every commit. It runs ruff (format and lint), pyright, a check of 
 comments, import-linter and pytest, and reports every failure in one run. If you change
 `.github/`, also run `uv run --locked dev lint-workflows` (actionlint and zizmor; needs Docker).
 CI runs both, and the `CI success` job fails if either fails. The `dev` command lives in
-`tools/dev/` and is not part of the shipped package.
+`tools/dev/` and is not part of the shipped package. After pulling, run `uv sync --locked`, so
+packages the lockfile dropped leave your environment too.
 
 ## Docs, and when to read them
 
@@ -59,9 +60,10 @@ the plan lands; until then, review holds them.
   review for `open()` and `__import__`, which need no import)
 - **No dependency under the GPL or AGPL in the package.** GPL tools such as DEDA run as separate
   programs. (review of every dependency change)
-- **Strict types.** pyright in strict mode over `src` and `tests`; a suppression names its rule
-  and the reason on the same line. (pyright, ruff and the suppressions step of `dev check`, from
-  piece 1; review for whether the reason holds)
+- **Strict types.** pyright in strict mode over every Python file in the repository; a
+  suppression names its rule and the reason on the same line, and no comment turns a check off in
+  any other way. (pyright, ruff and the suppressions step of `dev check`, from piece 1; review for
+  whether the reason holds)
 - **Invented data only.** Examples, fixtures and eval drafts use obviously invented people,
   places and devices. The one exception is a published sample file from a format's own project
   (such as the C2PA samples), kept with a note of its source and licence. (review)

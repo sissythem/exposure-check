@@ -6,7 +6,7 @@ output. Every person, place and device in these files is made up.
 ## The command's help
 
 ```sh
-uv run exposure-check --help
+uv run --locked exposure-check --help
 ```
 
 This is all the command does so far. Run without arguments, it prints the same help and exits

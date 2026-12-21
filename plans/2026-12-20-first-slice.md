@@ -52,13 +52,13 @@ Each piece is one pull request that leaves `main` working and adds an invented e
    `num_ctx` set, the schema in `format`. The prompt in `prompts/draft_read.md`, draft in
    `<draft>` tags. A failed chunk is reported as not checked.
    **Done when:** `httpx.MockTransport` tests cover a non-loopback host, a remote model, a
-   redirect, a malformed and an oversized reply; `scripts/try_draft` prints findings for
+   redirect, a malformed and an oversized reply; `dev try-draft` prints findings for
    `examples/draft.md` from a real local model.
 
 4. **Draft evals and the default model.** About 40 invented drafts in `evals/drafts/`, split
    into a development set and a held-back set. They include composite clues across sentences,
    clues across chunk boundaries, decoys (public figures, details shared by many) and quoted
-   hostile instructions. `scripts/eval_draft` runs each held-back case three times per model.
+   hostile instructions. `dev eval-draft` runs each held-back case three times per model.
    **Done when:** two or more models are compared and one is recorded in `design/decisions.md`
    by digest, licence and settings, having met gates set before the run: at least 70% of flagged
    concerns found, at most one wrong flag per 1,000 words, under a minute per 1,000 words on a

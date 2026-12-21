@@ -24,7 +24,7 @@ You need [uv](https://docs.astral.sh/uv/) 0.14. It installs Python 3.14 if you d
 ```sh
 git clone https://github.com/sissythem/exposure-check.git
 cd exposure-check
-uv run exposure-check --help
+uv run --locked exposure-check --help
 ```
 
 [`examples/`](examples/README.md) has a command for each part as it is built.
@@ -49,8 +49,9 @@ uv run --locked dev check
 This runs, in order:
 
 - ruff's formatter and linter;
-- pyright in strict mode;
-- a check that every `pyright: ignore` and `noqa` names its rule and gives a reason;
+- pyright in strict mode, over every Python file in the repository;
+- a check that every `pyright: ignore` and `noqa` names its rule and gives a reason, and that no
+  comment turns a check off in any other way;
 - import-linter: the core may not import the adapters, the command line, typer, click, the file
   and network libraries, or the standard library's `socket`, `ssl`, `http`, `urllib` and
   `subprocess`. `open()` and `__import__` need no import, so review holds those. The shipped
@@ -59,7 +60,8 @@ This runs, in order:
 
 Every step runs even if an earlier one fails. Then the failed steps are listed and the command
 exits with code 1. `--locked` makes uv stop first if `uv.lock` does not match `pyproject.toml`,
-rather than quietly updating it.
+rather than quietly updating it. After pulling, run `uv sync --locked`: `uv run` adds missing
+packages but leaves ones the lockfile dropped, so the local environment can drift from CI's.
 
 ```sh
 uv run --locked dev lint-workflows

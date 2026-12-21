@@ -320,7 +320,9 @@ them.
 
 **The lockfile:** `uv run --locked` stops with "The lockfile at `uv.lock` needs to be updated"
 before `dev` starts, so the command cannot run on a stale lockfile. Run without `--locked`, uv
-would quietly update `uv.lock` first, so every documented command carries it.
+would quietly update `uv.lock` first, so every documented `uv run` carries it. `uv run` also
+syncs inexactly: a package the lockfile dropped stays installed, so the docs ask for
+`uv sync --locked` after pulling. CI starts from an empty environment and is unaffected.
 
 **No pre-commit hook:** `dev check` takes a few seconds and AGENTS.md asks for it before every
 commit, so a hook would add a second way to run the same checks without catching more.
@@ -345,12 +347,14 @@ cannot see one), and the idiom families listed in `pyproject.toml`. Bandit's S60
 for the one module of `dev` that starts the tools, whose commands are written in its own code.
 
 **Suppressions:** ruff and pyright check that a suppression names its rule, but not that it gives
-a reason. `dev check` reads every comment in the Python files under `src/`, `tests/` and `tools/`
-with `tokenize`, so text in strings is never taken for a comment. It fails on any comment that
-mentions `pyright:` or `noqa` and is not a named suppression followed by `# reason`. That also
-rejects a file-level pyright mode (`# pyright: basic`), a rule turned off by comment and a
-file-level `# ruff: noqa`. Whether the reason is a good one is for review, as is a rule turned
-off in `pyproject.toml`.
+a reason. `dev check` reads every comment in every Python file git does not ignore, with
+`tokenize`, so text in strings is never taken for a comment. It fails on any comment that
+mentions `pyright:`, `noqa`, `ruff:`, `fmt:` or `isort:` and is not a named suppression followed
+by `# reason`. That also rejects a file-level pyright mode (`# pyright: basic`), a rule turned
+off by comment, ruff's file and range directives, and the formatter's skips. A file it cannot
+read fails the step, named with the error's type only. Whether a reason is a good one is for
+review, as is a rule turned off in `pyproject.toml`. pyright covers the same files: everything in
+the repository except folders whose names start with a dot, such as `.venv`.
 
 **Alternatives:** bash scripts (the first version of this piece: a second language, and the
 suppression check was a grep that could not tell a comment from a string); one command that runs
