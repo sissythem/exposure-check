@@ -45,5 +45,9 @@ was not checked, and 3 for both.
 
 It needs [Ollama](https://ollama.com) running on 127.0.0.1:11434 with the model pulled
 (`ollama pull qwen3:4b`). qwen3:4b is a provisional default; `--model NAME` tries another. What it
-finds depends on the model, so no output is shown here. Without a server it prints only that the
-draft was not checked, because the model server could not be reached, and exits 2.
+finds depends on the model, so no output is shown here. `draft.md` is wrapped at a fixed width,
+and a model tends to quote a passage that crosses a line end with a space where the draft has a
+line break. Passages are matched exactly, so such a proposal is shown as a model error.
+
+Without a server it prints only that the draft was not checked, because the model server could not
+be reached, and exits 2.
