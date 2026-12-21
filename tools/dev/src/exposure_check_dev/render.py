@@ -96,7 +96,7 @@ def _finding_head(label: str, category: Category) -> str:
 
 
 def _passage_lines(passages: Iterable[FoundPassage]) -> list[str]:
-    # Each passage is the draft's own text, found there exactly.
+    # Each passage is the draft's own text at its first place, never the model's.
     return [
         f"    {json.dumps(passage.text, ensure_ascii=False)}: {_places(passage)}"
         for passage in passages
@@ -138,7 +138,7 @@ def _model_error_text(reason: ModelErrorReason) -> str:
         case ModelErrorReason.PASSAGE_TOO_LONG:
             return "a passage is longer than the cap allows"
         case ModelErrorReason.PASSAGE_NOT_IN_DRAFT:
-            return "a passage does not appear in the draft exactly"
+            return "a passage does not appear in the draft, even allowing for spacing"
         case _:
             assert_never(reason)
 

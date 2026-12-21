@@ -1,8 +1,11 @@
 """Check the model's proposals about a draft against the draft itself.
 
 The model proposes, code decides. A proposal is kept only if its category is
-in our table and every passage appears in the draft exactly, with no change
-of case, spacing or quotes. Code finds every place each passage appears. A
+in our table and every passage appears in the draft. Each run of whitespace
+in a passage matches any run of whitespace in the draft, so a passage copied
+across a line end with a space still matches. Everything else must match
+exactly, with no change of case, quotes or punctuation. Code finds every
+place each passage appears, and shows the draft's own text there. A
 kept finding carries our category and its description, never the model's
 words. Every other proposal comes back as a model error that names the
 proposal and a fixed reason, and holds no text from the model or the draft.
@@ -11,6 +14,7 @@ Nothing here can say that a draft exposes no one. A draft with no findings
 has only had no proposal survive these checks.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -116,6 +120,9 @@ class Proposal:
 class Place:
     """Where a passage appears: `draft[start:end]`, starting on line `line` (from 1).
 
+    `end - start` can differ from the passage's length, because a run of
+    whitespace in the passage can match a longer or shorter run in the draft.
+
     Offsets count characters of the draft as text, after its newlines were
     read, not bytes of the file it came from.
     """
@@ -127,7 +134,12 @@ class Place:
 
 @dataclass(frozen=True, slots=True)
 class FoundPassage:
-    """A passage that appears in the draft exactly, with every place it appears."""
+    """A passage found in the draft, with every place it appears.
+
+    `text` is the draft's own text at the first place, not the passage as the
+    model sent it: the two can differ in whitespace only. It is empty when
+    there are no places.
+    """
 
     text: str
     places: tuple[Place, ...]
@@ -230,22 +242,47 @@ def _passage_shape_error(passages: tuple[str, ...]) -> ModelErrorReason | None:
     return None
 
 
+_ONLY_WHITESPACE: Final = "A passage of only whitespace points at nothing."
+
+
 def find_passage(draft: str, passage: str) -> FoundPassage:
     """Every place `passage` starts in `draft`, overlapping ones included.
 
-    Public so that a passage kept against one chunk can be found again in the
-    whole draft, where every copy must be shown.
+    Each run of whitespace in the passage matches any run of whitespace in the
+    draft, and whitespace at either end of the passage is left out. Every
+    other character matches exactly. Public so that a passage kept against one
+    chunk can be found again in the whole draft, where every copy must be shown.
 
     Overlaps count so that no occurrence is hidden: "ha ha" appears twice in
     "ha ha ha", and the journalist must see both to change either.
+
+    When the passage is not found, `text` is empty, so the model's words are
+    never carried on. Raises `ValueError` for a passage of only whitespace,
+    which would match between any two words: callers check for that first.
     """
+    if not passage.split():
+        raise ValueError(_ONLY_WHITESPACE)
+    pattern = _whitespace_tolerant(passage)
     places: list[Place] = []
     line, counted_to = 1, 0
-    start = draft.find(passage)
-    while start != -1:
+    match = pattern.search(draft)
+    while match is not None:
+        start = match.start()
         # Lines are counted on from the previous place, not from the start.
         line += draft.count("\n", counted_to, start)
         counted_to = start
-        places.append(Place(start=start, end=start + len(passage), line=line))
-        start = draft.find(passage, start + 1)
-    return FoundPassage(text=passage, places=tuple(places))
+        places.append(Place(start=start, end=match.end(), line=line))
+        match = pattern.search(draft, start + 1)
+    text = draft[places[0].start : places[0].end] if places else ""
+    return FoundPassage(text=text, places=tuple(places))
+
+
+def _whitespace_tolerant(passage: str) -> re.Pattern[str]:
+    """A pattern for the passage's words in order, with whitespace between them.
+
+    `str.split()` and `\\s` agree on what whitespace is, Unicode spaces and
+    line breaks included. Each word is escaped, so nothing in a passage acts as
+    pattern syntax. Between literal words, `\\s+` cannot backtrack badly, and a
+    passage is at most `MAX_PASSAGE_LENGTH` characters.
+    """
+    return re.compile(r"\s+".join(re.escape(word) for word in passage.split()))

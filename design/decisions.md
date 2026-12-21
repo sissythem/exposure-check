@@ -710,3 +710,40 @@ against a real server, so it waits until the adapter is tried on one.
 **Still a trust assumption:** these checks are on names and on what the server says. A server
 that lies, or a model set up to forward under an ordinary name, could still send the draft on.
 The overview's threat model says so.
+
+## 2026-12-21: a run of whitespace in a passage matches any run in the draft
+
+**Chosen:** `find_passage` splits a passage into words at whitespace and finds those words in
+order in the draft with any run of whitespace between them: a space, a line break, a blank line,
+a tab or several spaces. Whitespace at either end of a passage is left out. Every other character
+still matches exactly, so case, quotes, dashes and punctuation are unchanged. This narrows "the
+model proposes, code decides" (2026-12-20), which asked for every passage to appear exactly. A place gives the draft's own span, which can be longer or shorter than the passage, and a
+finding shows the draft's text at its first place, never the passage as the model sent it. The
+model error for a passage that is not found now says "even allowing for spacing".
+
+**Why:** the first real run of the draft read, with qwen3:4b on `examples/draft.md`, lost two of
+five proposals. Both quoted a passage that crosses a line end in the wrapped draft and wrote a
+space where the draft has a line break. Drafts are often wrapped at a fixed width, in Markdown or
+in a plain-text export, so exact matching would drop real details for a reason that says nothing
+about whether they are in the draft. Whitespace carries no meaning in a passage, while a changed
+letter, quote or dash may mean the model rewrote the words, so only whitespace is loosened.
+
+**How it stays safe:** each word is escaped before it goes into the pattern, so nothing in a
+passage acts as pattern syntax, and the words are joined by `\s+`, which cannot backtrack badly
+between literal words. A passage is at most 300 characters. Python's `str.split()` and `\s`
+agree on what counts as whitespace (all 29 such characters, checked). Findings from overlapping
+chunks that differ only in spacing are found again in the whole draft, so they show the same
+draft text and are merged.
+
+**Costs:** the pattern search is slower than `str.find`. On a 10,240-character chunk a near miss
+takes about 13 ms per passage; a hostile 1 MB draft of one-letter words takes about 2 s per
+passage, growing with the draft's length times the passage's, never exponentially. Piece 5's cap
+on places per passage bounds the rest. `find_passage` raises for a passage of only whitespace and
+gives empty text when nothing is found, so it never hands the model's words on.
+
+**The prompt is unchanged:** it still asks for exact copies and says others are thrown away. That
+is the behaviour we want from the model, and keeping the prompt fixed lets piece 4's evals measure
+this rule against the same prompt.
+
+**Rules out:** looser matching (case, quotes, dashes, Unicode normalisation) without evidence. The
+evals in piece 4 count the proposals lost to each kind of change before any is loosened.

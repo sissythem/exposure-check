@@ -124,8 +124,8 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 - A detail split across two chunks may be missed; chunks overlap by a paragraph.
 - Quoted hostile text can hide a detail or spoil a chunk; it cannot act, and a spoiled chunk is
   not checked.
-- Passages are matched exactly, so a model that changes spacing loses the proposal. Piece 3b
-  lets a run of whitespace match any other; the evals count how often other changes lose one.
+- Passages are matched exactly apart from whitespace (piece 3b), so a model that changes a
+  letter, quote or dash loses the proposal; the evals count how often.
 - Library error messages may quote file content, so errors name the file and the check only.
 
 ## How we know it works
@@ -138,8 +138,8 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | ----------------------------- | --------- | -- |
 | 1. Tooling                    | done      | #2 |
 | 2. Draft proposals in core    | done      | #3 |
-| 3. Ollama adapter             | in review | #4 |
-| 3b. Whitespace in passages    | planned   |    |
+| 3. Ollama adapter             | done      | #4 |
+| 3b. Whitespace in passages    | in review | #5 |
 | 4. Draft evals, default model | planned   |    |
 | 5. Report and command line    | planned   |    |
 | 6. Worker processes           | planned   |    |
