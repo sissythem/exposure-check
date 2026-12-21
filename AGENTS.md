@@ -7,13 +7,14 @@ plan below; so far the command only prints its help.
 ## The check
 
 ```sh
-scripts/check
+uv run --locked dev check
 ```
 
 Run it before every commit. It runs ruff (format and lint), pyright, a check of suppression
 comments, import-linter and pytest, and reports every failure in one run. If you change
-`.github/` or `scripts/`, also run `scripts/check-workflows` (actionlint, zizmor and shellcheck;
-needs Docker). CI runs both, and the `CI success` job fails if either fails.
+`.github/`, also run `uv run --locked dev lint-workflows` (actionlint and zizmor; needs Docker).
+CI runs both, and the `CI success` job fails if either fails. The `dev` command lives in
+`tools/dev/` and is not part of the shipped package.
 
 ## Docs, and when to read them
 
@@ -59,8 +60,8 @@ the plan lands; until then, review holds them.
 - **No dependency under the GPL or AGPL in the package.** GPL tools such as DEDA run as separate
   programs. (review of every dependency change)
 - **Strict types.** pyright in strict mode over `src` and `tests`; a suppression names its rule
-  and the reason on the same line. (pyright, ruff and the suppressions step of `scripts/check`,
-  from piece 1; review for whether the reason holds)
+  and the reason on the same line. (pyright, ruff and the suppressions step of `dev check`, from
+  piece 1; review for whether the reason holds)
 - **Invented data only.** Examples, fixtures and eval drafts use obviously invented people,
   places and devices. The one exception is a published sample file from a format's own project
   (such as the C2PA samples), kept with a note of its source and licence. (review)

@@ -19,6 +19,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "exposure-check-dev",
     "import-linter>=2.18",
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2.0",
@@ -32,8 +33,17 @@ dev = [
 # highest version inside it. Dependabot does not update it.
 required-version = ">=0.14.0,<0.15"
 
+[tool.uv.workspace]
+# The `dev` command, kept in its own package so the shipped wheel carries no
+# dev tooling.
+members = ["tools/dev"]
+
+[tool.uv.sources]
+exposure-check-dev = { workspace = true }
+
 [tool.ruff]
 line-length = 100
+src = ["src", "tools/dev/src"]
 
 [tool.ruff.lint]
 # Rule families, chosen for a tool that reads sensitive files: bugs and
@@ -68,6 +78,9 @@ select = [
 # pytest's assert is how tests check outcomes, and tests compare literal values.
 # tests/ is not a package: pytest imports each test file by its path.
 "tests/**" = ["S101", "PLR2004", "INP001"]
+# The dev command starts the check tools by absolute path, with arguments
+# written in its own code, never from input.
+"tools/dev/src/exposure_check_dev/tools.py" = ["S603"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
@@ -79,7 +92,7 @@ ban-relative-imports = "all"
 "pytest.mark.enable_socket".msg = "Tests run without sockets; see design/decisions.md."
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "tools/dev/src"]
 pythonVersion = "3.14"
 typeCheckingMode = "strict"
 # Only `# pyright: ignore[rule]` silences an error, never a bare `# type: ignore`.
@@ -121,3 +134,9 @@ forbidden_modules = [
     "typer",
     "urllib",
 ]
+
+[[tool.importlinter.contracts]]
+name = "The shipped package does not import the dev command"
+type = "forbidden"
+source_modules = ["exposure_check"]
+forbidden_modules = ["exposure_check_dev"]

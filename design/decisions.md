@@ -295,43 +295,67 @@ container or OS sandbox per file (the real defence against an exploit, but not p
 the three systems journalists use). The second stays a later step, and the overview names the
 gap.
 
-## 2026-12-21: two check commands, one for the code and one for what CI runs
+## 2026-12-21: the checks are a typer command: `dev check` and `dev lint-workflows`
 
-**Chosen:** `scripts/check` runs ruff (format and lint), pyright, a check of suppression comments,
-import-linter and pytest, and needs only uv. `scripts/check-workflows` runs actionlint and zizmor
-over `.github/`, and shellcheck over the shell scripts in `scripts/`, and needs Docker. CI runs
-both, and the `CI success` job requires both. Each script runs every step and then fails if any
-step failed, so one run lists everything to fix.
+**Chosen:** a typer command, `dev`, in its own package in `tools/dev/`, which is a uv workspace
+member installed only with the dev dependencies. `uv run --locked dev check` runs ruff (format
+and lint), pyright, a check of suppression comments, import-linter and pytest, and needs only uv.
+`uv run --locked dev lint-workflows` runs actionlint and zizmor over `.github/`, and needs Docker.
+CI runs the same two commands, and the `CI success` job requires both. Each command runs every
+step and then fails if any step failed, so one run lists everything to fix.
 
-**Why:** almost every change is to Python code, and its check should not need Docker. Workflows
-and scripts change rarely, but a mistake there weakens every later check, so CI always lints
+**Why typer:** the owner asked for the scripts to be a Python command. It also keeps the project
+in one language, under the same strict types, lint and tests as the tool itself: the suppression
+check is a pure function with its own tests, and the step runner is tested with a fake in place of
+the real tools.
+
+**Why its own package:** the shipped wheel must carry no dev tooling, and an import contract stops
+`exposure_check` importing `exposure_check_dev`. A workspace member gives a short command and is
+installed by `uv sync` like any other dev dependency. A package run with `python -m` would need
+the same config with a longer command.
+
+**Why two commands:** almost every change is to Python code, and its check should not need
+Docker. Workflows change rarely, but a mistake there weakens every later check, so CI always lints
 them.
 
-**No pre-commit hook:** `scripts/check` takes a few seconds and AGENTS.md asks for it before every
+**The lockfile:** `uv run --locked` stops with "The lockfile at `uv.lock` needs to be updated"
+before `dev` starts, so the command cannot run on a stale lockfile. Run without `--locked`, uv
+would quietly update `uv.lock` first, so every documented command carries it.
+
+**No pre-commit hook:** `dev check` takes a few seconds and AGENTS.md asks for it before every
 commit, so a hook would add a second way to run the same checks without catching more.
 
+**No shellcheck:** with the shell scripts gone, nothing here is a shell script. actionlint still
+runs shellcheck over each `run:` step inside its image.
+
 **Tool versions:** all Python tools, zizmor included, come from `uv.lock`, so they are pinned by
-hash. pyright is installed with its `nodejs` extra, so Node.js also comes from the lockfile
-rather than being downloaded when pyright first runs, and `scripts/check` sets
-`PYRIGHT_PYTHON_IGNORE_WARNINGS`, without which pyright asks pypi.org for a newer version on
-every run. actionlint has no wheel on PyPI that carries its binary, so it runs from its official
-Docker image pinned by digest. Dependabot does not see that digest, the uv version range and the
-`uv_build` range in `pyproject.toml`, or the Python version in `.python-version`; they are updated
-by hand.
+hash, and `dev` starts each by its absolute path in the environment. pyright is installed with its
+`nodejs` extra, so Node.js also comes from the lockfile rather than being downloaded when pyright
+first runs, and `dev` sets `PYRIGHT_PYTHON_IGNORE_WARNINGS`, without which pyright asks pypi.org
+for a newer version on every run. actionlint has no wheel on PyPI that carries its binary, so it
+runs from its official Docker image pinned by digest, with no network and the repository mounted
+read-only. Dependabot does not see that digest, the uv version range and the `uv_build` ranges in
+the two `pyproject.toml` files, or the Python version in `.python-version`; they are updated by
+hand.
 
 **ruff rules:** pyflakes and pycodestyle, plus the families that catch bugs and security
 mistakes (bugbear, bandit, blind except, tryceratops), `PGH` and `RUF`, which reject a type
 suppression without a rule name, `INP`, which rejects a module outside a package (import-linter
-cannot see one), and the idiom families listed in `pyproject.toml`.
+cannot see one), and the idiom families listed in `pyproject.toml`. Bandit's S603 is turned off
+for the one module of `dev` that starts the tools, whose commands are written in its own code.
 
 **Suppressions:** ruff and pyright check that a suppression names its rule, but not that it gives
-a reason. A grep in `scripts/check` fails on any `pyright:` or `noqa` comment in Python code that
-is not a named suppression followed by `# reason`. That also rejects a file-level pyright mode
-(`# pyright: basic`), a rule turned off by comment and a file-level `# ruff: noqa`. Whether the
-reason is a good one is for review, as is a rule turned off in `pyproject.toml`.
+a reason. `dev check` reads every comment in the Python files under `src/`, `tests/` and `tools/`
+with `tokenize`, so text in strings is never taken for a comment. It fails on any comment that
+mentions `pyright:` or `noqa` and is not a named suppression followed by `# reason`. That also
+rejects a file-level pyright mode (`# pyright: basic`), a rule turned off by comment and a
+file-level `# ruff: noqa`. Whether the reason is a good one is for review, as is a rule turned
+off in `pyproject.toml`.
 
-**Alternatives:** one script that runs everything (every contributor would need Docker); workflow
-lint in CI only (a broken workflow would be found only after a push).
+**Alternatives:** bash scripts (the first version of this piece: a second language, and the
+suppression check was a grep that could not tell a comment from a string); one command that runs
+everything (every contributor would need Docker); workflow lint in CI only (a broken workflow
+would be found only after a push).
 
 ## 2026-12-21: the core's import contract, and what it cannot see
 

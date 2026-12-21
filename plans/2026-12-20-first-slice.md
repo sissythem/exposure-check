@@ -34,11 +34,11 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 `examples/`, so its output can be seen with one command.
 
 1. **Tooling.** `pyproject.toml` (uv, `uv_build`, `src/exposure_check/`), ruff with a named rule
-   set, pyright strict, pytest with `--disable-socket`, import-linter's `core` contract, and
-   `scripts/check` running them all. CI runs `scripts/check`, actionlint and zizmor behind a
-   `CI success` gate, with actions pinned by SHA; Dependabot for uv and Actions. A typer command
-   that prints its help.
-   **Done when:** `scripts/check` passes locally and in CI on one test of the help text.
+   set, pyright strict, pytest with `--disable-socket`, import-linter's `core` contract, and a
+   dev-only typer command whose `dev check` runs them all. CI runs `dev check`, and actionlint and
+   zizmor through `dev lint-workflows`, behind a `CI success` gate, with actions pinned by SHA;
+   Dependabot for uv and Actions. A typer command that prints its help.
+   **Done when:** `dev check` passes locally and in CI on one test of the help text.
 
 2. **Draft proposals in the core (riskiest part, so early).** `core/draft.py`: the category table
    with our descriptions, the proposal type (category and passages), caps, and
@@ -118,7 +118,7 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 
 ## How we know it works
 
-`scripts/check` in CI, the evals in piece 4, and the command run on `examples/`.
+`uv run --locked dev check` in CI, the evals in piece 4, and the command run on `examples/`.
 
 ## Current state
 

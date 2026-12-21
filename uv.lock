@@ -2,6 +2,12 @@ version = 1
 revision = 5
 requires-python = ">=3.14"
 
+[manifest]
+members = [
+    "exposure-check",
+    "exposure-check-dev",
+]
+
 [[package]]
 name = "annotated-doc"
 version = "0.0.7"
@@ -48,6 +54,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "exposure-check-dev" },
     { name = "import-linter" },
     { name = "pyright", extra = ["nodejs"] },
     { name = "pytest" },
@@ -61,6 +68,7 @@ requires-dist = [{ name = "typer", specifier = ">=0.29.5" }]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "exposure-check-dev", editable = "tools/dev" },
     { name = "import-linter", specifier = ">=2.18" },
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.2.0" },
@@ -68,6 +76,17 @@ dev = [
     { name = "ruff", specifier = ">=0.17.8" },
     { name = "zizmor", specifier = ">=1.33.1" },
 ]
+
+[[package]]
+name = "exposure-check-dev"
+version = "0.1.0"
+source = { editable = "tools/dev" }
+dependencies = [
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "typer", specifier = ">=0.29.5" }]
 
 [[package]]
 name = "grimp"

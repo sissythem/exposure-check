@@ -31,19 +31,19 @@ uv run exposure-check --help
 
 ## Layout
 
-| Path                           | What is there                                               |
-| ------------------------------ | ----------------------------------------------------------- |
-| `src/exposure_check/cli.py`    | The `exposure-check` command                                |
-| `src/exposure_check/core/`     | Decisions over plain data, with no I/O (empty so far)       |
-| `src/exposure_check/adapters/` | Code that reads files and talks to the model (empty so far) |
-| `tests/`                       | pytest tests                                                |
-| `scripts/`                     | The check commands below                                    |
-| `examples/`                    | A command per part that shows its output                    |
+| Path                           | What is there                                                  |
+| ------------------------------ | -------------------------------------------------------------- |
+| `src/exposure_check/cli.py`    | The `exposure-check` command                                   |
+| `src/exposure_check/core/`     | Decisions over plain data, with no I/O (empty so far)          |
+| `src/exposure_check/adapters/` | Code that reads files and talks to the model (empty so far)    |
+| `tests/`                       | pytest tests, with the dev command's tests in `tests/dev/`     |
+| `tools/dev/`                   | The `dev` command for working on the project; not shipped      |
+| `examples/`                    | A command per part that shows its output                       |
 
 ## Checking a change
 
 ```sh
-scripts/check
+uv run --locked dev check
 ```
 
 This runs, in order:
@@ -53,19 +53,21 @@ This runs, in order:
 - a check that every `pyright: ignore` and `noqa` names its rule and gives a reason;
 - import-linter: the core may not import the adapters, the command line, typer, click, the file
   and network libraries, or the standard library's `socket`, `ssl`, `http`, `urllib` and
-  `subprocess`. `open()` and `__import__` need no import, so review holds those;
+  `subprocess`. `open()` and `__import__` need no import, so review holds those. The shipped
+  package may not import the `dev` command;
 - pytest, with sockets turned off.
 
-Every step runs even if an earlier one fails, and the script exits non-zero if any did.
+Every step runs even if an earlier one fails. Then the failed steps are listed and the command
+exits with code 1. `--locked` makes uv stop first if `uv.lock` does not match `pyproject.toml`,
+rather than quietly updating it.
 
 ```sh
-scripts/check-workflows
+uv run --locked dev lint-workflows
 ```
 
-This lints what CI runs: actionlint and zizmor over `.github/`, and shellcheck over the shell
-scripts in `scripts/`. It needs Docker, for actionlint and shellcheck.
+This lints `.github/` with actionlint and zizmor. It needs Docker, for actionlint.
 
-CI runs both scripts on every pull request and on `main`. The `CI success` job fails unless both
+CI runs both commands on every pull request and on `main`. The `CI success` job fails unless both
 pass. Dependabot proposes updates to the Python dependencies and the pinned actions weekly.
 
 ## Licence
