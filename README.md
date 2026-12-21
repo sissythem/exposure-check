@@ -31,14 +31,15 @@ uv run --locked exposure-check --help
 
 ## Layout
 
-| Path                           | What is there                                                  |
-| ------------------------------ | -------------------------------------------------------------- |
-| `src/exposure_check/cli.py`    | The `exposure-check` command                                   |
-| `src/exposure_check/core/`     | Decisions over plain data, with no I/O                         |
-| `src/exposure_check/adapters/` | Code that reads files and talks to the model (empty so far)    |
-| `tests/`                       | pytest tests, with the dev command's tests in `tests/dev/`     |
-| `tools/dev/`                   | The `dev` command for working on the project; not shipped      |
-| `examples/`                    | A command per part that shows its output                       |
+| Path                           | What is there                                                |
+| ------------------------------ | ------------------------------------------------------------ |
+| `src/exposure_check/cli.py`    | The `exposure-check` command                                 |
+| `src/exposure_check/core/`     | Decisions over plain data, with no I/O                       |
+| `src/exposure_check/adapters/` | Code that reads files and talks to the model (Ollama so far) |
+| `src/exposure_check/prompts/`  | The prompt for the draft read, shipped with the package      |
+| `tests/`                       | pytest tests, with the dev command's tests in `tests/dev/`   |
+| `tools/dev/`                   | The `dev` command for working on the project; not shipped    |
+| `examples/`                    | A command per part that shows its output                     |
 
 ## Checking a change
 

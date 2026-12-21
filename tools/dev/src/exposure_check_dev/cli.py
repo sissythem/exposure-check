@@ -49,19 +49,52 @@ def check_proposals_command(
     # Imported here, not at the top, so `dev check` still runs and reports
     # every step when the package itself is broken.
     from exposure_check.core.draft import check_proposals  # noqa: PLC0415 # see the comment above
-    from exposure_check_dev.proposals import (  # noqa: PLC0415 # see the comment above
-        ProposalsFileError,
-        parse_proposals,
-        render,
+    from exposure_check.core.reply import (  # noqa: PLC0415 # see the comment above
+        ReplyFormatError,
+        parse_reply,
     )
+    from exposure_check_dev.render import render_check  # noqa: PLC0415 # see the comment above
 
     draft_text = _read_text(draft)
     try:
-        parsed = parse_proposals(_read_text(proposals))
-    except ProposalsFileError as error:
+        parsed = parse_reply(_read_text(proposals))
+    except ReplyFormatError as error:
+        # The message names the place in the file and the problem, never a value.
         typer.echo(f"{proposals}: {error}", err=True)
         raise typer.Exit(2) from None
-    typer.echo(render(check_proposals(draft_text, parsed)))
+    typer.echo(render_check(check_proposals(draft_text, parsed)))
+
+
+# Provisional: chosen to fit a 6 GB graphics card. Piece 4 measures candidate
+# models and records the real default in design/decisions.md.
+_TRY_DRAFT_MODEL = "qwen3:4b"
+
+
+@app.command(name="try-draft")
+def try_draft(
+    draft: Annotated[
+        Path, typer.Argument(help="The draft, as UTF-8 text.", exists=True, dir_okay=False)
+    ],
+    model: Annotated[
+        str, typer.Option(help="The Ollama model to read the draft with.")
+    ] = _TRY_DRAFT_MODEL,
+) -> None:
+    """Read a draft with a model in a local Ollama, and print what is kept.
+
+    Exits 1 when something was found, 2 when anything was not checked, 3 for
+    both. Needs Ollama running on 127.0.0.1:11434 with the model pulled; see
+    examples/README.md.
+    """
+    # Imported here for the same reason as in check-proposals.
+    from exposure_check.adapters.ollama import read_draft  # noqa: PLC0415 # see the comment above
+    from exposure_check_dev.render import (  # noqa: PLC0415 # see the comment above
+        exit_code,
+        render_read,
+    )
+
+    read = read_draft(_read_text(draft), model=model)
+    typer.echo(render_read(read))
+    raise typer.Exit(exit_code(read))
 
 
 def _read_text(path: Path) -> str:

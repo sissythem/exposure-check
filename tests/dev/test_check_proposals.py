@@ -74,32 +74,12 @@ def test_proposals_past_the_cap_are_reported_as_not_checked(tmp_path: Path) -> N
     assert "A reply over the proposal cap counts as not checked." in output
 
 
+# Every shape the parser rejects is in tests/core/test_reply.py; these show
+# that the command passes its message on and exits 2.
 @pytest.mark.parametrize(
     ("content", "message"),
     [
-        pytest.param("{not json Wilhelmina", "The file is not valid JSON.", id="not JSON"),
-        pytest.param('["Wilhelmina"]', "The file must be a JSON object.", id="not an object"),
-        pytest.param(
-            '{"Wilhelmina": 1}',
-            "The file has a key the format does not allow.",
-            id="unknown top key",
-        ),
-        pytest.param("{}", "The file `proposals` is missing.", id="missing proposals"),
-        pytest.param(
-            '{"proposals": "Wilhelmina"}',
-            "The file `proposals` must be a list.",
-            id="proposals not a list",
-        ),
-        pytest.param(
-            '{"proposals": [{"category": "timing", "passages": [], "Wilhelmina": 1}]}',
-            "Proposal 0 has a key the format does not allow.",
-            id="unknown proposal key",
-        ),
-        pytest.param(
-            '{"proposals": [{"passages": ["Wilhelmina"]}]}',
-            "Proposal 0 `category` is missing.",
-            id="missing category",
-        ),
+        pytest.param("{not json Wilhelmina", "The reply is not valid JSON.", id="not JSON"),
         pytest.param(
             '{"proposals": [{"category": "timing", "passages": ["Wilhelmina", 3]}]}',
             "Proposal 0 `passages` must be a list of strings.",

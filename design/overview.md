@@ -141,12 +141,14 @@ flowchart LR
 
 - **Inspectors** read one kind of file and return observations: plain facts such as "XMP field
   `dc:creator` is set" with its value and where it was found. They decide nothing.
-- **The draft reader** splits the draft into chunks that fit the model's context, sends each one
-  wrapped in `<draft>` tags with a short prompt, and asks for output that matches a JSON schema:
-  for each concern, one or more exact passages from the draft (a team, a date and a gender may
-  sit in three sentences) and a category. The number and length of proposals are capped. The
-  model has no tools, so injected text cannot act; it can still hide a detail or spoil a chunk,
-  which is why a failed chunk counts as not checked.
+- **The draft reader** splits the draft at paragraphs into chunks that fit the model's context,
+  each overlapping the one before by a paragraph. It sends each one wrapped in `<draft>` tags with
+  a short prompt, and asks for output that matches a JSON schema: for each concern, one or more
+  exact passages from the draft (a team, a date and a gender may sit in three sentences) and a
+  category. The number and length of proposals are capped. The model has no tools, so injected
+  text cannot act; it can still hide a detail or spoil a chunk, which is why a failed chunk counts
+  as not checked. A draft that could not be sent at all (no server, a missing or remote model) is
+  reported as not checked, never as a draft with nothing found.
 - **The core** is plain Python over data, with no I/O. Its rules turn observations into findings,
   and it checks each model proposal before showing it. What code can check, it decides: every
   passage must appear in the draft exactly (code finds where), and the category must be in a
@@ -213,5 +215,7 @@ before the run.
 
 The first slice is being built. The tooling is in place (piece 1): the checks, CI, and a command
 that prints its help. The core can check the model's proposals about a draft against the draft
-(piece 2, `core/draft.py`), and `dev check-proposals` shows it on an invented draft. Nothing talks
-to a model yet, and no file is checked. The plan's Current state table shows each piece.
+(piece 2, `core/draft.py`). The Ollama adapter (piece 3, `adapters/ollama.py`) splits a draft into
+chunks, sends each to a local model and combines what comes back, and `dev try-draft` shows it on
+an invented draft. The command itself does not read a draft yet, and no file is checked. The
+plan's Current state table shows each piece.

@@ -27,5 +27,23 @@ Proposal 4 quotes words that are not in the draft, proposal 5 names a category w
 and proposal 6 uses a curly quote where the draft has a straight one, so all three are model
 errors. Errors show the proposal's number and the reason, never its text.
 
-No model is involved yet: the proposals file is written by hand. `dev` is the tool for working
-on the project and is not shipped.
+No model is involved: the proposals file is written by hand, in the shape a model is asked for.
+`dev` is the tool for working on the project and is not shipped.
+
+## The draft read by a local model
+
+```sh
+uv run --locked dev try-draft examples/draft.md
+```
+
+This sends the same invented draft to a model in Ollama on this machine, through the adapter the
+tool will use, and prints what the model proposed that survived the checks: each kept finding
+with our description of its category and every place its passages appear, the proposals that were
+not kept and why, and any chunk that could not be checked and why. It never prints the model's
+own wording and never calls the draft safe. It exits 1 when something was found, 2 when anything
+was not checked, and 3 for both.
+
+It needs [Ollama](https://ollama.com) running on 127.0.0.1:11434 with the model pulled
+(`ollama pull qwen3:4b`). qwen3:4b is a provisional default; `--model NAME` tries another. What it
+finds depends on the model, so no output is shown here. Without a server it prints only that the
+draft was not checked, because the model server could not be reached, and exits 2.

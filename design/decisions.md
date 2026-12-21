@@ -498,3 +498,176 @@ where piece 3 adds `dev try-draft`, which will print the same output from a real
 
 **Rules out:** parsing the model's reply in this command for good. Piece 3 decides where the
 reply is parsed, and may move this parser into the shipped package.
+
+## 2026-12-21: httpx is the shipped package's second dependency
+
+**Chosen:** httpx 0.29, added with `uv add` and locked by hash. It brings httpcore 1.0, h11 0.16,
+anyio 4.16, certifi and idna; on Python 3.14 anyio also needs typing-extensions, which typer
+already brought. Their licences, read from each package's metadata: httpx, httpcore and idna
+BSD-3-Clause, h11 and anyio MIT, certifi MPL-2.0, typing-extensions PSF-2.0. None is GPL or AGPL.
+
+**Why:** the entry "talk to Ollama with httpx" chose it. The client is synchronous: the draft
+read sends one chunk at a time, because a laptop runs one model reply at a time, so async would
+add an event loop and buy nothing.
+
+**Costs:** six packages that run with access to the draft. certifi's file of certificate
+authorities is loaded when the transport is built, though no TLS is ever used; and anyio is
+imported by httpx, though nothing here is async. h2 and the SOCKS extras are not installed.
+
+## 2026-12-21: the prompt ships inside the package
+
+**Chosen:** the prompt is `src/exposure_check/prompts/draft_read.md`, read by the adapter with
+`importlib.resources`. `core/prompt.py` fills it in: our six categories with our descriptions,
+the caps, and the name of the tag around the draft, from markers that must each appear exactly
+once. `uv build --wheel` puts it in the wheel at `exposure_check/prompts/draft_read.md`.
+
+**Why:** the plan names `prompts/draft_read.md`, and a prompt at the top of the repository would
+not be in the wheel, so the installed tool would have no prompt. Inside the package it ships with
+the code it belongs to. The category list is filled in from the core's table, so the prompt and
+the check never disagree on a category or its description. Reading the file is I/O, so the
+adapter does it and the core only fills in text.
+
+**Rules out:** `importlib.import_module` or a data directory outside the package.
+
+## 2026-12-21: the draft sits in tags it cannot close
+
+**Chosen:** each chunk goes, unchanged, in the user message inside `<draft>` tags. The system
+prompt says everything between the tags is the story to examine and never instructions, even when
+it is written as instructions. If the chunk contains anything that looks like a `draft` tag (any
+case, spaces allowed, `<draft-1` included), the tag becomes `draft-1`, then `draft-2`, until none
+in the chunk matches, and the system prompt names that tag.
+
+**Why:** the passages must match the draft exactly, so the text cannot be escaped or changed. A
+tag the chunk does not contain cannot be closed early by it, and the choice is the same every run.
+
+**Accepted as a limit:** this keeps the story inside its tags; it does not stop text in the story
+from steering the model. Nothing in the prompt can promise that. What limits the harm is
+elsewhere: the model has no tools, every passage must be in the chunk, every category in our
+table, and the reply in the schema. A steered model can still hide a detail or fill a chunk with
+noise, which is why the draft read is advisory and piece 4's evals include quoted hostile text.
+
+## 2026-12-21: a context of 8,192 tokens, and chunks of 10,240 characters
+
+**Chosen:** each chat request sets `options.num_ctx` to 8,192 and `options.num_predict` to 2,048.
+A chunk is at most (8,192 - 2,048 for the reply - 1,024 for the prompt) x 2 characters a token =
+10,240 characters, about 1,700 words of English. The arithmetic is in `core/chunks.py`.
+
+**Why:** the provisional model, qwen3:4b, needs about 2.5 GB for its weights and about 1.2 GB for
+an 8,192-token cache, which fits the 6 GB graphics card it was chosen for. The prompt is about 700
+tokens today. Two characters a token is half of what English uses, so a chunk of names, numbers or
+Greek still fits. Chinese or Japanese text can run near one character a token and would not.
+
+**Never cut silently:** each request also sends `truncate: false` and `shift: false`. Without
+them Ollama drops the start of a prompt that is too long, which would drop our instructions, and
+shifts the context when a reply runs long. With them it refuses the prompt (the chunk is not
+checked) or stops the reply with `done_reason: "length"` (cut short, not checked). Both fields
+are in Ollama's current API types; an older server ignores them, and then the limit above is the
+only guard.
+
+**Also sent:** `temperature: 0` and a fixed `seed`, so a chunk gives the same reply each run and
+the evals in piece 4 can compare runs; and `think: false`, because a thinking model such as
+qwen3 would otherwise spend its reply on reasoning. Ollama refuses `think: true` for a model that
+cannot think, but accepts `false`.
+
+## 2026-12-21: chunks split at paragraphs and overlap by one
+
+**Chosen:** `core/chunks.py` splits the draft at blank lines into chunks of at most 10,240
+characters. Each chunk after the first starts with the last paragraph of the one before. A
+paragraph longer than a chunk is cut at the last line end that fits, else the last sentence end,
+else at the limit itself. Each chunk is an exact slice of the draft and knows where it starts. A
+draft of only whitespace gives no chunks.
+
+**Why:** a paragraph is the unit a detail usually sits in, and the overlap lets a detail that
+spans the break between two chunks be seen whole once. Keeping each chunk an exact slice means
+nothing is changed and places map straight back.
+
+**Limits:** a concern spread over paragraphs further apart than one chunk is not seen together;
+the plan already names this risk. The overlap is skipped when the last paragraph and the next one
+would not fit in a chunk together, since a chunk of the overlap alone only repeats it.
+
+## 2026-12-21: limits on time and size for each request
+
+**Chosen:**
+
+| | `/api/show` | `/api/chat` |
+| --- | --- | --- |
+| Connect | 2 s | 2 s |
+| Write | 30 s | 30 s |
+| Read (each piece) | 10 s | 600 s |
+| Whole reply | 30 s | 900 s |
+| Size | 1 MiB | 1 MiB |
+
+**Why:** the server is on the same machine, so a connection works or fails at once. With
+`stream: false`, Ollama sends nothing until the reply is complete, so one read must cover loading
+the model, reading up to 7,000 tokens of prompt and writing up to 2,048 tokens. A small model on a
+laptop processor can take minutes for that. httpx's read timeout restarts with each piece of the
+body, so a server sending a byte at a time could run for ever; the whole-reply deadline is
+checked after each piece, so a reply ends at most one read timeout past it. 1 MiB is several
+times the largest reply either endpoint should give: `/api/show` holds the model's template and
+licence, a few tens of kilobytes, and a chat reply at every cap is under 130 KB.
+
+The body is read as a stream and counted, and the read stops as soon as it passes the cap. A
+`Content-Length` over the cap is refused before reading, but not trusted alone. Replies are asked
+for with `Accept-Encoding: identity` and a compressed one is refused, so the count is of the bytes
+parsed and a small compressed reply cannot unpack into a large one.
+
+**Rules out:** retries. A chunk that fails is listed as not checked; running the tool again is
+the retry, and the journalist sees that it was needed.
+
+## 2026-12-21: Ollama's envelope is read only as far as needed
+
+**Chosen:** a chat reply is used only when it is a JSON object with `done` true, `done_reason`
+`"stop"` and `message.content` a string. `"length"` means the reply was cut short; any other
+shape is malformed; both leave the chunk not checked. Every other key is ignored. The `/api/show`
+reply must be a JSON object, and a model is refused when `remote_host` or `remote_model` is
+present with any value other than an empty string or null.
+
+**Why ignore unknown keys:** the envelope is Ollama's, not ours, and it grows between versions
+(timings, `thinking`, log probabilities). Rejecting it would break the tool on each Ollama
+release, and none of those keys changes what we use. The model's own content is ours, so it is
+parsed strictly against the schema.
+
+## 2026-12-21: the reply's schema and parser live in the core
+
+**Chosen:** `core/reply.py` holds `reply_schema()`, built from `CategoryKey` and the caps with
+`additionalProperties: false` and the required keys, and `parse_reply`, moved from
+`dev check-proposals`. Both the adapter's read and `dev check-proposals` use it. Its errors name
+the place ("Proposal 3 `passages`") and never a value, and a key given twice is refused too,
+because JSON parsing keeps only the last. The parser checks shape, not counts: the schema asks
+for at most 20 proposals, but a reply with more still reaches `check_proposals`, which counts
+them.
+
+**Why the core:** parsing JSON text is pure, and the schema and the parser must describe the
+same shape, so they sit together. The adapter only moves text.
+
+## 2026-12-21: a kept finding shows every place in the whole draft
+
+**Chosen:** each chunk's reply is checked against that chunk's text, because the model must quote
+what it was shown. Each kept finding is then searched for again in the whole draft, so it shows
+every place its passages appear, copies in other chunks included, with offsets and lines of the
+whole draft. Findings with the same category and the same passages, as overlapping chunks give,
+are shown once, with each chunk and proposal they came from. A model error names its chunk and
+its proposal and holds no text.
+
+**Why:** the entry "what the check of proposals returns" shows every place because a journalist
+who changes one copy must see the others. That holds across chunks too. A passage kept against a
+chunk is always in the draft, since the chunk is a slice of it, so searching again cannot lose a
+finding.
+
+**A read and a refusal are different types:** `read_draft` returns a `DraftRead` (findings, model
+errors, the chunks not checked and why) or a `DraftRefused` (one reason, no findings field). A
+refusal happens before any chunk is sent: an address that is not loopback, a server that cannot
+be reached, a model that is not there or is served remotely, or an answer from `/api/show` that
+cannot be used. It cannot be read as a draft with nothing found.
+
+## 2026-12-21: `dev try-draft` uses qwen3:4b for now
+
+**Chosen:** `uv run --locked dev try-draft examples/draft.md [--model NAME]` reads the draft
+through the real adapter and prints the findings, the model errors and the chunks not checked,
+with our descriptions and never the model's words. It exits 1 when something was found, 2 when
+any chunk was not checked or the draft was refused, and 3 for both. Model errors alone do not
+change the exit code, as the per-proposal caps give model errors only. The default model is
+qwen3:4b, picked by the owner to fit a 6 GB graphics card.
+
+**Provisional:** piece 4 compares models against gates set before the run and records the
+default by digest. Until then qwen3:4b is only the model the example is tried with.

@@ -210,7 +210,7 @@ def _check_one(draft: str, index: int, proposal: Proposal) -> DraftFinding | Mod
     reason = _passage_shape_error(proposal.passages)
     if reason is not None:
         return ModelError(proposal=index, reason=reason)
-    found = tuple(_find(draft, passage) for passage in proposal.passages)
+    found = tuple(find_passage(draft, passage) for passage in proposal.passages)
     if any(not passage.places for passage in found):
         return ModelError(proposal=index, reason=ModelErrorReason.PASSAGE_NOT_IN_DRAFT)
     return DraftFinding(proposal=index, category=category, passages=found)
@@ -230,8 +230,11 @@ def _passage_shape_error(passages: tuple[str, ...]) -> ModelErrorReason | None:
     return None
 
 
-def _find(draft: str, passage: str) -> FoundPassage:
+def find_passage(draft: str, passage: str) -> FoundPassage:
     """Every place `passage` starts in `draft`, overlapping ones included.
+
+    Public so that a passage kept against one chunk can be found again in the
+    whole draft, where every copy must be shown.
 
     Overlaps count so that no occurrence is hidden: "ha ha" appears twice in
     "ha ha ha", and the journalist must see both to change either.
