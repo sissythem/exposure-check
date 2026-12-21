@@ -1,0 +1,35 @@
+{
+  "proposals": [
+    {
+      "category": "small_group",
+      "passages": [
+        "four-person compliance team",
+        "the only\nengineer on the team who had joined that spring"
+      ]
+    },
+    {
+      "category": "timing",
+      "passages": ["on the evening of 14 March, during the night shift"]
+    },
+    {
+      "category": "access",
+      "passages": ["board meeting"]
+    },
+    {
+      "category": "place",
+      "passages": ["third floor of\nthe company's Pellingham office"]
+    },
+    {
+      "category": "personal_trait",
+      "passages": ["the only woman on the team"]
+    },
+    {
+      "category": "seniority",
+      "passages": ["four-person compliance team"]
+    },
+    {
+      "category": "distinctive_wording",
+      "passages": ["\u201cWe were told to keep it off the record"]
+    }
+  ]
+}

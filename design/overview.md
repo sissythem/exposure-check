@@ -212,5 +212,6 @@ before the run.
 ## Where we are
 
 The first slice is being built. The tooling is in place (piece 1): the checks, CI, and a command
-that prints its help. No check of a file or a draft exists yet. The plan's Current state table
-shows each piece.
+that prints its help. The core can check the model's proposals about a draft against the draft
+(piece 2, `core/draft.py`), and `dev check-proposals` shows it on an invented draft. Nothing talks
+to a model yet, and no file is checked. The plan's Current state table shows each piece.

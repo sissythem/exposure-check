@@ -34,7 +34,7 @@ uv run --locked exposure-check --help
 | Path                           | What is there                                                  |
 | ------------------------------ | -------------------------------------------------------------- |
 | `src/exposure_check/cli.py`    | The `exposure-check` command                                   |
-| `src/exposure_check/core/`     | Decisions over plain data, with no I/O (empty so far)          |
+| `src/exposure_check/core/`     | Decisions over plain data, with no I/O                         |
 | `src/exposure_check/adapters/` | Code that reads files and talks to the model (empty so far)    |
 | `tests/`                       | pytest tests, with the dev command's tests in `tests/dev/`     |
 | `tools/dev/`                   | The `dev` command for working on the project; not shipped      |

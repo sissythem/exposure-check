@@ -406,3 +406,95 @@ holds those.
 **Why:** exit 0 means everything was checked and nothing found. A script that calls the tool with
 an empty file list must not read that as a clean result. click's usage errors, such as an unknown
 option, also exit 2, which fits: nothing was checked.
+
+## 2026-12-21: six draft categories, looked up strictly
+
+**Chosen:** `core/draft.py` holds six categories, each with a description we wrote:
+`small_group`, `timing`, `personal_trait`, `access`, `place` and `distinctive_wording`. The keys
+form a `StrEnum`, which piece 3 can turn into the schema's list of allowed values.
+`category_for(key)` raises `UnknownCategoryError` for any other key, including one that differs
+only in case or spacing. The error's message is fixed and does not repeat the key.
+
+**Why:** these are the kinds of detail an editor looks for when a story could narrow a source down
+to a few people. A short list keeps a small model's choice easy and every finding's description
+ours. The model's key is outside data, so it is looked up, never guessed or matched loosely.
+
+**Rules out:** a catch-all such as `other`, which would let the model put anything under a
+description we never wrote. A kind of detail we miss is added to the table with a test, after the
+evals in piece 4 show it.
+
+## 2026-12-21: caps on one reply: 20 proposals, 5 passages each, 300 characters a passage
+
+**Chosen:** `MAX_PROPOSALS = 20` per reply (one chunk), `MAX_PASSAGES_PER_PROPOSAL = 5` and
+`MAX_PASSAGE_LENGTH = 300` characters.
+
+**Why:** 20 is several times what an editor would flag in a chunk of a few thousand words, so a
+reply past it is a model that is looping or being steered. A concern is usually two or three
+details together, so more than 5 passages is no longer one concern. 300 characters is about two
+sentences; a longer passage no longer points at a detail, and a model copying whole paragraphs
+would turn every finding into the whole draft. The evals in piece 4 may move these numbers.
+
+## 2026-12-21: what the check of proposals returns
+
+**Chosen:** `check_proposals(draft, proposals)` returns a `ProposalCheck` with three parts:
+
+- `findings`: each kept proposal's index in the reply, our `Category`, and for each passage
+  every place it appears (offsets into the draft and the line, counted from 1);
+- `model_errors`: each other proposal's index and one reason from `ModelErrorReason`, nothing
+  else;
+- `proposals_over_cap`: how many proposals past `MAX_PROPOSALS` were not checked.
+
+Reasons are checked in a fixed order and the first that applies is given: unknown category, no
+passages, too many passages, an empty passage (or one of only whitespace, which would match
+between any two words), a passage over the length cap, a passage not in the draft.
+
+**Why model errors carry no text:** the passage, the unknown category and any line of the draft
+are values from the model or the draft. An error that held them could carry text from a hostile
+document into a log or a terminal the journalist did not expect. The index is enough to find the
+proposal in the reply while debugging.
+
+**Overlapping places count:** a passage is searched for again from one character after each
+match, so "ha ha" appears twice in "ha ha ha". Every place the words start is shown, because a
+journalist who changes one copy should see the other.
+
+**Over the proposal cap:** the proposals within the cap are still checked, and those kept are
+shown, because each points at real words in the draft and hiding them would hide what was found.
+Those past the cap are counted, not checked and not dropped quietly. When the count is above 0,
+the caller counts the chunk as not checked (exit flag 2), as the entry "the model proposes, code
+decides" requires. A model error per proposal past the cap was not chosen, because a looping
+model could then fill the report with thousands of them.
+
+**The per-proposal caps give a model error, not an unchecked chunk:** the entry "the model
+proposes, code decides" says a chunk whose reply hits a cap counts as not checked. Here only
+`MAX_PROPOSALS` does that. A proposal with too many passages or a passage over the length cap is
+a model error for that proposal alone, and the rest of the reply still counts. The error is shown,
+so nothing is hidden, and only that one concern is lost. Marking the whole chunk not checked would
+let one bad proposal hide every good one beside it.
+
+**Places are offsets into the text:** `start`, `end` and `line` count characters of the draft as
+decoded text, after reading has turned its line endings into `\n`, not bytes of the file.
+
+**Not yet decided:** a cap on the places one passage can have. A very short passage such as "the"
+is kept with every place it appears. Piece 5 must bound the places shown per passage, and say so
+in the report when it does.
+
+## 2026-12-21: `dev check-proposals` shows the check on an invented example
+
+**Chosen:** `uv run --locked dev check-proposals examples/draft.md examples/draft-proposals.json`
+reads a draft and a hand-written file of proposals, in the shape the model will be asked for, and
+prints the kept findings and the model errors. The proposals file is parsed strictly: a key that
+is missing or not allowed, or a value of the wrong type, stops the command with exit 2 and a
+message that names the place in the file, never a value. The `dev` package now depends on the
+`exposure-check` package from the workspace, and imports it only inside this command, so
+`dev check` still runs every step when the package itself is broken.
+
+A file that is not UTF-8 text, or cannot be read, also stops the command with exit 2 and a
+message that names the file only: Python's decoding error names the byte it could not read. Piece
+5's draft reader needs the same handling.
+
+**Why:** each piece adds an example whose output can be seen with one command. A script in
+`examples/` would be a module outside a package, which ruff's `INP` rule rejects, and `dev` is
+where piece 3 adds `dev try-draft`, which will print the same output from a real model.
+
+**Rules out:** parsing the model's reply in this command for good. Piece 3 decides where the
+reply is parsed, and may move this parser into the shipped package.
