@@ -747,3 +747,65 @@ this rule against the same prompt.
 
 **Rules out:** looser matching (case, quotes, dashes, Unicode normalisation) without evidence. The
 evals in piece 4 count the proposals lost to each kind of change before any is loosened.
+
+## 2026-12-21: the gates for the default model, set before any held-back run
+
+**Chosen:** a model can become the default only if, on the held-back drafts in
+`evals/drafts/held-back/`, every one of its three runs passes all three gates:
+
+| Gate | Threshold |
+| --- | --- |
+| Recall | at least 70% of expected concerns found |
+| Wrong flags | at most 1 per 1,000 words |
+| Speed | under 60 seconds per 1,000 words |
+
+These are the plan's gates unchanged. They are written down before any model has read a held-back
+draft, and they are not moved after the results are seen. If no model passes, the gap goes back to
+the owner with the numbers.
+
+**A concern is found** in a run when at least one place of at least one passage of a kept finding
+overlaps at least one of the concern's spans by one character or more. The category does not have
+to match: the journalist is shown the draft's own words, and a detail under the wrong one of our
+six descriptions still points at what to change. How often the category matches is printed beside
+recall but not gated. Only kept findings count, never the model's reply or its model errors.
+
+**A wrong flag** is a kept finding (after findings from overlapping chunks are merged) none of
+whose places overlaps any expected concern, or any of whose places overlaps a decoy. A finding that
+touches both a concern and a decoy counts as finding the concern and as one wrong flag: the
+journalist is sent to a real detail and to a harmless one. Each finding counts once, however many
+places its passages have. Answer files are checked before a run: a span that is not in the draft,
+a category not in the table, or a decoy that overlaps a concern stops the command.
+
+**Words** are `len(text.split())` of the draft. Recall is over all concerns in the set; wrong
+flags and speed are over all words in the set.
+
+**Chunks not checked are never "nothing found".** When a draft is refused or any of its chunks is
+not checked, every concern in that draft counts as missed, and its words are left out of the
+wrong-flag denominator, so an unchecked chunk cannot make the rate look lower. Its wrong flags
+still count. Chunks not checked and model errors are printed by reason for every run.
+
+**How the three runs differ.** At temperature 0 the model always takes its likeliest next token,
+so the seed changes nothing and three runs at seeds 0, 1 and 2 would give the same replies. So:
+
+- run 1 uses the settings that ship: temperature 0, seed 0;
+- runs 2 and 3 use temperature 0.3 with seeds 1 and 2.
+
+Runs 2 and 3 stand in for the small differences between one draft and the next: a model whose
+recall holds only on its single likeliest reading is not one to rely on. 0.3 keeps each reply
+close to that reading. The tool keeps shipping temperature 0 and seed 0; the two other settings
+exist only in `dev eval-draft`.
+
+**Combined by the worst run.** Each gate must pass in each run, so the figure judged is the lowest
+recall, the highest wrong-flag rate and the slowest speed of the three. The mean is printed too.
+
+**Speed is measured on the owner's desktop, not a 16 GB laptop.** The plan names a 16 GB laptop.
+The machine available has an NVIDIA GTX 1660 with 6 GB of graphics memory, an AMD Ryzen 5 3600 and
+31 GB of memory. The owner chose to judge the speed gate on this machine with its graphics card,
+to say plainly in the results that it is not a 16 GB laptop, and to record the default as
+provisional on speed until it has been run on such a laptop. Speed is the wall time of each
+`read_draft` call, from before `/api/show` to the combined read, including loading the model when
+Ollama has unloaded it.
+
+**Settings recorded with the default:** the model's digest and licence, `num_ctx`, `num_predict`,
+temperatures and seeds, `think`, and the SHA-256 of the prompt file, which `dev eval-draft`
+prints, so a later change to the prompt shows as a different version.
