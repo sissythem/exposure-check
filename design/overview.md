@@ -211,4 +211,6 @@ before the run.
 
 ## Where we are
 
-In design. Nothing is built yet; the first slice is planned.
+The first slice is being built. The tooling is in place (piece 1): the checks, CI, and a command
+that prints its help. No check of a file or a draft exists yet. The plan's Current state table
+shows each piece.

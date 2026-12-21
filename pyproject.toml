@@ -1,0 +1,144 @@
+[project]
+name = "exposure-check"
+version = "0.1.0"
+description = "Check what the files and the draft of a story give away about a source, before you publish."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = [
+    "typer>=0.29.5",
+]
+
+[project.scripts]
+exposure-check = "exposure_check.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "exposure-check-dev",
+    "import-linter>=2.18",
+    "pyright[nodejs]>=1.1.414",
+    "pytest>=9.2.0",
+    "pytest-socket>=0.8.1",
+    "ruff>=0.17.8",
+    "zizmor>=1.33.1",
+]
+
+[tool.uv]
+# uv refuses to run outside this range, and setup-uv in CI installs the
+# highest version inside it. Dependabot does not update it.
+required-version = ">=0.14.0,<0.15"
+
+[tool.uv.workspace]
+# The `dev` command, kept in its own package so the shipped wheel carries no
+# dev tooling.
+members = ["tools/dev"]
+
+[tool.uv.sources]
+exposure-check-dev = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tools/dev/src"]
+
+[tool.ruff.lint]
+# Rule families, chosen for a tool that reads sensitive files: bugs and
+# security (B, S, BLE, TRY), the suppression rules (PGH, RUF), and idiom.
+select = [
+    "A",    # flake8-builtins
+    "B",    # flake8-bugbear
+    "BLE",  # flake8-blind-except
+    "C4",   # flake8-comprehensions
+    "E",    # pycodestyle errors
+    "ERA",  # eradicate: commented-out code
+    "F",    # pyflakes
+    "I",    # isort
+    "INP",  # a module outside a package, which import-linter cannot see
+    "N",    # pep8-naming
+    "PGH",  # pygrep-hooks: no blanket type: ignore
+    "PL",   # pylint
+    "PT",   # flake8-pytest-style
+    "PTH",  # flake8-use-pathlib
+    "RET",  # flake8-return
+    "RUF",  # ruff's own rules, including unused noqa
+    "S",    # flake8-bandit
+    "SIM",  # flake8-simplify
+    "T20",  # flake8-print
+    "TID",  # flake8-tidy-imports
+    "TRY",  # tryceratops
+    "UP",   # pyupgrade
+    "W",    # pycodestyle warnings
+]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest's assert is how tests check outcomes, and tests compare literal values.
+# tests/ is not a package: pytest imports each test file by its path.
+"tests/**" = ["S101", "PLR2004", "INP001"]
+# The dev command starts the check tools by absolute path, with arguments
+# written in its own code, never from input.
+"tools/dev/src/exposure_check_dev/tools.py" = ["S603"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# A dynamic import is invisible to import-linter. Nothing here loads plug-ins,
+# so the ban holds for the whole repository.
+"importlib.import_module".msg = "Import statically, so import-linter can check the import."
+"pytest.mark.enable_socket".msg = "Tests run without sockets; see design/decisions.md."
+
+[tool.pyright]
+# Every Python file in the repository. pyright's default exclusions skip
+# folders whose names start with a dot, such as .venv.
+include = ["."]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+# Only `# pyright: ignore[rule]` silences an error, never a bare `# type: ignore`.
+enableTypeIgnoreComments = false
+reportUnnecessaryTypeIgnoreComment = "error"
+
+[tool.pytest]
+testpaths = ["tests"]
+# --disable-socket fails a test that opens a socket; tests/conftest.py keeps
+# sockets off between tests and while tests are collected too.
+addopts = ["--disable-socket", "-ra"]
+strict = true
+
+[tool.importlinter]
+root_package = "exposure_check"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "The core imports no I/O library"
+type = "forbidden"
+source_modules = ["exposure_check.core"]
+# Packages that are not installed yet are still caught, because the import
+# graph is built from import statements. A module of our own must exist to be
+# named here. Pillow is imported as PIL. pathlib is allowed, because pure code
+# may take a path as a value. open() and __import__ are builtins, which no
+# import contract sees; review holds them.
+forbidden_modules = [
+    "exposure_check.adapters",
+    "exposure_check.cli",
+    "c2pa",
+    "click",
+    "http",
+    "httpx",
+    "pikepdf",
+    "PIL",
+    "socket",
+    "ssl",
+    "subprocess",
+    "typer",
+    "urllib",
+]
+
+[[tool.importlinter.contracts]]
+name = "The shipped package does not import the dev command"
+type = "forbidden"
+source_modules = ["exposure_check"]
+forbidden_modules = ["exposure_check_dev"]

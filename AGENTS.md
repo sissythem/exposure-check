@@ -1,16 +1,21 @@
 # exposure-check
 
 exposure-check is a local command-line tool that checks the files and the draft a journalist is
-about to publish for details that could expose a source. It is in design: nothing is built yet.
+about to publish for details that could expose a source. It is being built piece by piece from the
+plan below; so far the command only prints its help.
 
 ## The check
 
 ```sh
-scripts/check
+uv run --locked dev check
 ```
 
-Piece 1 of the plan creates it. Once it exists, run it before every commit; CI runs it too, and
-the `CI success` job fails if it fails.
+Run it before every commit. It runs ruff (format and lint), pyright, a check of suppression
+comments, import-linter and pytest, and reports every failure in one run. If you change
+`.github/`, also run `uv run --locked dev lint-workflows` (actionlint and zizmor; needs Docker).
+CI runs both, and the `CI success` job fails if either fails. The `dev` command lives in
+`tools/dev/` and is not part of the shipped package. After pulling, run `uv sync --locked`, so
+packages the lockfile dropped leave your environment too.
 
 ## Docs, and when to read them
 
@@ -31,9 +36,9 @@ the plan lands; until then, review holds them.
 - **exposure-check connects to nothing but the local model server.** Only a literal loopback
   address, no proxy settings from the environment, no redirects, and no draft sent until
   `/api/show` reports no `remote_host`. C2PA reading runs with `remote_manifest_fetch` and
-  `ocsp_fetch` off. (pytest-socket `--disable-socket` fails any test that opens a socket in the
-  test process, from piece 1; adapter tests, from piece 3; a test of the C2PA settings, from
-  piece 12; review of every dependency change)
+  `ocsp_fetch` off. (pytest-socket and `tests/conftest.py` fail a test run that opens a socket
+  through Python's `socket` module while tests are collected or run, from piece 1; adapter tests,
+  from piece 3; a test of the C2PA settings, from piece 12; review of every dependency change)
 - **The process opens no file for writing and changes no input.** The report goes to standard
   output; DEDA works in a temporary folder that is removed. (tests that a run creates no file and
   leaves inputs byte-for-byte unchanged, from pieces 5 and 10; review)
@@ -49,12 +54,16 @@ the plan lands; until then, review holds them.
   files are hostile input to native parsers. (tests, from piece 6)
 - **Lookups over outside data fail loudly.** A table from a format's field names or the model's
   categories to our meanings raises on an unknown key rather than guessing. (tests; review)
-- **`exposure_check.core` does no I/O.** It imports no adapter, httpx, Pillow, pikepdf, c2pa or
-  typer. (import-linter, from piece 1)
+- **`exposure_check.core` does no I/O.** It imports no adapter, the command line, httpx, Pillow,
+  pikepdf, c2pa, typer, click, or the standard library's `socket`, `ssl`, `http`, `urllib` or
+  `subprocess`, and calls no `importlib.import_module`. (import-linter and ruff, from piece 1;
+  review for `open()` and `__import__`, which need no import)
 - **No dependency under the GPL or AGPL in the package.** GPL tools such as DEDA run as separate
   programs. (review of every dependency change)
-- **Strict types.** pyright in strict mode over `src` and `tests`; a suppression names its rule
-  and the reason on the same line. (pyright and ruff, from piece 1)
+- **Strict types.** pyright in strict mode over every Python file in the repository; a
+  suppression names its rule and the reason on the same line, and no comment turns a check off in
+  any other way. (pyright, ruff and the suppressions step of `dev check`, from piece 1; review for
+  whether the reason holds)
 - **Invented data only.** Examples, fixtures and eval drafts use obviously invented people,
   places and devices. The one exception is a published sample file from a format's own project
   (such as the C2PA samples), kept with a note of its source and licence. (review)

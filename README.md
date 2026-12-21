@@ -2,7 +2,8 @@
 
 **Check what your files and your draft give away about a source, before you publish.**
 
-Status: in design. Nothing is built yet, and nothing here is ready to rely on.
+Status: early build. The command exists and prints its help; it checks nothing yet. Do not rely
+on it.
 
 exposure-check will be a command-line tool that reads the photos, scans, PDFs and Office files
 going out with a story, and the draft of the story, and lists what could help someone identify a
@@ -13,6 +14,64 @@ the draft.
 
 - The design and threat model: [`design/overview.md`](design/overview.md)
 - Decisions and their reasons: [`design/decisions.md`](design/decisions.md)
-- The plan for the first version: [`plans/2026-12-20-first-slice.md`](plans/2026-12-20-first-slice.md)
+- The plan for the first version, and how far it has got:
+  [`plans/2026-12-20-first-slice.md`](plans/2026-12-20-first-slice.md)
+
+## Try it
+
+You need [uv](https://docs.astral.sh/uv/) 0.14. It installs Python 3.14 if you do not have it.
+
+```sh
+git clone https://github.com/sissythem/exposure-check.git
+cd exposure-check
+uv run --locked exposure-check --help
+```
+
+[`examples/`](examples/README.md) has a command for each part as it is built.
+
+## Layout
+
+| Path                           | What is there                                                  |
+| ------------------------------ | -------------------------------------------------------------- |
+| `src/exposure_check/cli.py`    | The `exposure-check` command                                   |
+| `src/exposure_check/core/`     | Decisions over plain data, with no I/O (empty so far)          |
+| `src/exposure_check/adapters/` | Code that reads files and talks to the model (empty so far)    |
+| `tests/`                       | pytest tests, with the dev command's tests in `tests/dev/`     |
+| `tools/dev/`                   | The `dev` command for working on the project; not shipped      |
+| `examples/`                    | A command per part that shows its output                       |
+
+## Checking a change
+
+```sh
+uv run --locked dev check
+```
+
+This runs, in order:
+
+- ruff's formatter and linter;
+- pyright in strict mode, over every Python file in the repository;
+- a check that every `pyright: ignore` and `noqa` names its rule and gives a reason, and that no
+  comment turns a check off in any other way;
+- import-linter: the core may not import the adapters, the command line, typer, click, the file
+  and network libraries, or the standard library's `socket`, `ssl`, `http`, `urllib` and
+  `subprocess`. `open()` and `__import__` need no import, so review holds those. The shipped
+  package may not import the `dev` command;
+- pytest, with sockets turned off.
+
+Every step runs even if an earlier one fails. Then the failed steps are listed and the command
+exits with code 1. `--locked` makes uv stop first if `uv.lock` does not match `pyproject.toml`,
+rather than quietly updating it. After pulling, run `uv sync --locked`: `uv run` adds missing
+packages but leaves ones the lockfile dropped, so the local environment can drift from CI's.
+
+```sh
+uv run --locked dev lint-workflows
+```
+
+This lints `.github/` with actionlint and zizmor. It needs Docker, for actionlint.
+
+CI runs both commands on every pull request and on `main`. The `CI success` job fails unless both
+pass. Dependabot proposes updates to the Python dependencies and the pinned actions weekly.
+
+## Licence
 
 Licensed under the Apache License 2.0.

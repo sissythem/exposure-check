@@ -294,3 +294,115 @@ that hangs, exhausts memory or crashes.
 container or OS sandbox per file (the real defence against an exploit, but not portable across
 the three systems journalists use). The second stays a later step, and the overview names the
 gap.
+
+## 2026-12-21: the checks are a typer command: `dev check` and `dev lint-workflows`
+
+**Chosen:** a typer command, `dev`, in its own package in `tools/dev/`, which is a uv workspace
+member installed only with the dev dependencies. `uv run --locked dev check` runs ruff (format
+and lint), pyright, a check of suppression comments, import-linter and pytest, and needs only uv.
+`uv run --locked dev lint-workflows` runs actionlint and zizmor over `.github/`, and needs Docker.
+CI runs the same two commands, and the `CI success` job requires both. Each command runs every
+step and then fails if any step failed, so one run lists everything to fix.
+
+**Why typer:** the owner asked for the scripts to be a Python command. It also keeps the project
+in one language, under the same strict types, lint and tests as the tool itself: the suppression
+check is a pure function with its own tests, and the step runner is tested with a fake in place of
+the real tools.
+
+**Why its own package:** the shipped wheel must carry no dev tooling, and an import contract stops
+`exposure_check` importing `exposure_check_dev`. A workspace member gives a short command and is
+installed by `uv sync` like any other dev dependency. A package run with `python -m` would need
+the same config with a longer command.
+
+**Why two commands:** almost every change is to Python code, and its check should not need
+Docker. Workflows change rarely, but a mistake there weakens every later check, so CI always lints
+them.
+
+**The lockfile:** `uv run --locked` stops with "The lockfile at `uv.lock` needs to be updated"
+before `dev` starts, so the command cannot run on a stale lockfile. Run without `--locked`, uv
+would quietly update `uv.lock` first, so every documented `uv run` carries it. `uv run` also
+syncs inexactly: a package the lockfile dropped stays installed, so the docs ask for
+`uv sync --locked` after pulling. CI starts from an empty environment and is unaffected.
+
+**No pre-commit hook:** `dev check` takes a few seconds and AGENTS.md asks for it before every
+commit, so a hook would add a second way to run the same checks without catching more.
+
+**No shellcheck:** with the shell scripts gone, nothing here is a shell script. actionlint still
+runs shellcheck over each `run:` step inside its image.
+
+**Tool versions:** all Python tools, zizmor included, come from `uv.lock`, so they are pinned by
+hash, and `dev` starts each by its absolute path in the environment. pyright is installed with its
+`nodejs` extra, so Node.js also comes from the lockfile rather than being downloaded when pyright
+first runs, and `dev` sets `PYRIGHT_PYTHON_IGNORE_WARNINGS`, without which pyright asks pypi.org
+for a newer version on every run. actionlint has no wheel on PyPI that carries its binary, so it
+runs from its official Docker image pinned by digest, with no network and the repository mounted
+read-only. Dependabot does not see that digest, the uv version range and the `uv_build` ranges in
+the two `pyproject.toml` files, or the Python version in `.python-version`; they are updated by
+hand.
+
+**ruff rules:** pyflakes and pycodestyle, plus the families that catch bugs and security
+mistakes (bugbear, bandit, blind except, tryceratops), `PGH` and `RUF`, which reject a type
+suppression without a rule name, `INP`, which rejects a module outside a package (import-linter
+cannot see one), and the idiom families listed in `pyproject.toml`. Bandit's S603 is turned off
+for the one module of `dev` that starts the tools, whose commands are written in its own code.
+
+**Suppressions:** ruff and pyright check that a suppression names its rule, but not that it gives
+a reason. `dev check` reads every comment in every Python file git does not ignore, with
+`tokenize`, so text in strings is never taken for a comment. It fails on any comment that
+mentions `pyright:`, `noqa`, `ruff:`, `fmt:` or `isort:` and is not a named suppression followed
+by `# reason`. That also rejects a file-level pyright mode (`# pyright: basic`), a rule turned
+off by comment, ruff's file and range directives, and the formatter's skips. A file it cannot
+read fails the step, named with the error's type only. Whether a reason is a good one is for
+review, as is a rule turned off in `pyproject.toml`. pyright covers the same files: everything in
+the repository except folders whose names start with a dot, such as `.venv`.
+
+**Alternatives:** bash scripts (the first version of this piece: a second language, and the
+suppression check was a grep that could not tell a comment from a string); one command that runs
+everything (every contributor would need Docker); workflow lint in CI only (a broken workflow
+would be found only after a push).
+
+## 2026-12-21: the core's import contract, and what it cannot see
+
+**Chosen:** the import-linter contract forbids `exposure_check.core` from importing, directly or
+through other modules:
+
+- our own `exposure_check.adapters` and `exposure_check.cli`;
+- c2pa, httpx, pikepdf, Pillow (`PIL`), typer and click;
+- the standard library's `socket`, `ssl`, `http`, `urllib` and `subprocess`.
+
+ruff bans `importlib.import_module` across the repository, because a dynamic import is invisible
+to import-linter and nothing here loads plug-ins. `pathlib` is allowed, because pure code may take
+a path as a value.
+
+**Why:** import-linter builds its graph from import statements, so an import of a package that is
+not installed still breaks the contract; this was checked by adding `import httpx` and
+`from PIL import Image` to the core. A module of our own, though, must exist to be named, so
+`exposure_check.adapters` is an empty package until piece 3 fills it.
+
+**Limits:** the builtins `open()` and `__import__` need no import, so no tool here catches them in
+the core; review holds them. So the contract is named for what it checks, "the core imports no
+I/O library", and AGENTS.md names review for the rest.
+
+**Rules out:** adding each library to the contract only when its piece arrives, which would leave
+the rule unenforced in exactly the pull request that brings the library in.
+
+## 2026-12-21: sockets stay off for the whole test run
+
+**Chosen:** besides `--disable-socket`, `tests/conftest.py` turns sockets off when pytest starts
+and again after each test, and ruff bans the `enable_socket` marker. No test opens a socket: the
+Ollama adapter will be tested through httpx's `MockTransport`, so `--allow-hosts` is not used.
+
+**Why:** `--disable-socket` acts only while each test runs, so code that runs when a test module
+is imported could still connect.
+
+**Limits:** this patches Python's `socket` module in the test process. A test can still reach the
+lower-level `_socket` module, start a subprocess, or ask for the `socket_enabled` fixture; review
+holds those.
+
+## 2026-12-21: a run that checks nothing does not exit 0
+
+**Chosen:** `exposure-check` with no arguments prints its help and exits with code 2.
+
+**Why:** exit 0 means everything was checked and nothing found. A script that calls the tool with
+an empty file list must not read that as a clean result. click's usage errors, such as an unknown
+option, also exit 2, which fits: nothing was checked.

@@ -34,11 +34,11 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 `examples/`, so its output can be seen with one command.
 
 1. **Tooling.** `pyproject.toml` (uv, `uv_build`, `src/exposure_check/`), ruff with a named rule
-   set, pyright strict, pytest with `--disable-socket`, import-linter's `core` contract, and
-   `scripts/check` running them all. CI runs `scripts/check`, actionlint and zizmor behind a
-   `CI success` gate, with actions pinned by SHA; Dependabot for uv and Actions. A typer command
-   that prints its help.
-   **Done when:** `scripts/check` passes locally and in CI on one test of the help text.
+   set, pyright strict, pytest with `--disable-socket`, import-linter's `core` contract, and a
+   dev-only typer command whose `dev check` runs them all. CI runs `dev check`, and actionlint and
+   zizmor through `dev lint-workflows`, behind a `CI success` gate, with actions pinned by SHA;
+   Dependabot for uv and Actions. A typer command that prints its help.
+   **Done when:** `dev check` passes locally and in CI on one test of the help text.
 
 2. **Draft proposals in the core (riskiest part, so early).** `core/draft.py`: the category table
    with our descriptions, the proposal type (category and passages), caps, and
@@ -52,13 +52,13 @@ Each piece is one pull request that leaves `main` working and adds an invented e
    `num_ctx` set, the schema in `format`. The prompt in `prompts/draft_read.md`, draft in
    `<draft>` tags. A failed chunk is reported as not checked.
    **Done when:** `httpx.MockTransport` tests cover a non-loopback host, a remote model, a
-   redirect, a malformed and an oversized reply; `scripts/try_draft` prints findings for
+   redirect, a malformed and an oversized reply; `dev try-draft` prints findings for
    `examples/draft.md` from a real local model.
 
 4. **Draft evals and the default model.** About 40 invented drafts in `evals/drafts/`, split
    into a development set and a held-back set. They include composite clues across sentences,
    clues across chunk boundaries, decoys (public figures, details shared by many) and quoted
-   hostile instructions. `scripts/eval_draft` runs each held-back case three times per model.
+   hostile instructions. `dev eval-draft` runs each held-back case three times per model.
    **Done when:** two or more models are compared and one is recorded in `design/decisions.md`
    by digest, licence and settings, having met gates set before the run: at least 70% of flagged
    concerns found, at most one wrong flag per 1,000 words, under a minute per 1,000 words on a
@@ -118,22 +118,22 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 
 ## How we know it works
 
-`scripts/check` in CI, the evals in piece 4, and the command run on `examples/`.
+`uv run --locked dev check` in CI, the evals in piece 4, and the command run on `examples/`.
 
 ## Current state
 
-| Piece                         | State   | PR |
-| ----------------------------- | ------- | -- |
-| 1. Tooling                    | planned |    |
-| 2. Draft proposals in core    | planned |    |
-| 3. Ollama adapter             | planned |    |
-| 4. Draft evals, default model | planned |    |
-| 5. Report and command line    | planned |    |
-| 6. Worker processes           | planned |    |
-| 7. Images                     | planned |    |
-| 8. Office properties          | planned |    |
-| 9. Word revisions             | planned |    |
-| 10. PDF metadata              | planned |    |
-| 11. PDF saved more than once  | planned |    |
-| 12. C2PA                      | planned |    |
-| 13. Printer dots              | planned |    |
+| Piece                         | State     | PR |
+| ----------------------------- | --------- | -- |
+| 1. Tooling                    | in review | #2 |
+| 2. Draft proposals in core    | planned   |    |
+| 3. Ollama adapter             | planned   |    |
+| 4. Draft evals, default model | planned   |    |
+| 5. Report and command line    | planned   |    |
+| 6. Worker processes           | planned   |    |
+| 7. Images                     | planned   |    |
+| 8. Office properties          | planned   |    |
+| 9. Word revisions             | planned   |    |
+| 10. PDF metadata              | planned   |    |
+| 11. PDF saved more than once  | planned   |    |
+| 12. C2PA                      | planned   |    |
+| 13. Printer dots              | planned   |    |
