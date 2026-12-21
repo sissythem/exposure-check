@@ -82,11 +82,15 @@ name = "exposure-check-dev"
 version = "0.1.0"
 source = { editable = "tools/dev" }
 dependencies = [
+    { name = "exposure-check" },
     { name = "typer" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "typer", specifier = ">=0.29.5" }]
+requires-dist = [
+    { name = "exposure-check", editable = "." },
+    { name = "typer", specifier = ">=0.29.5" },
+]
 
 [[package]]
 name = "grimp"

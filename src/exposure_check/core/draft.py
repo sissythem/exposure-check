@@ -1,0 +1,242 @@
+"""Check the model's proposals about a draft against the draft itself.
+
+The model proposes, code decides. A proposal is kept only if its category is
+in our table and every passage appears in the draft exactly, with no change
+of case, spacing or quotes. Code finds every place each passage appears. A
+kept finding carries our category and its description, never the model's
+words. Every other proposal comes back as a model error that names the
+proposal and a fixed reason, and holds no text from the model or the draft.
+
+Nothing here can say that a draft exposes no one. A draft with no findings
+has only had no proposal survive these checks.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from types import MappingProxyType
+from typing import Final
+
+
+class CategoryKey(StrEnum):
+    """The kinds of detail the model may name. The values are what the model sends."""
+
+    SMALL_GROUP = "small_group"
+    TIMING = "timing"
+    PERSONAL_TRAIT = "personal_trait"
+    ACCESS = "access"
+    PLACE = "place"
+    DISTINCTIVE_WORDING = "distinctive_wording"
+
+
+_DESCRIPTIONS: Final[Mapping[CategoryKey, str]] = MappingProxyType(
+    {
+        CategoryKey.SMALL_GROUP: (
+            "Names a team, role or group small enough that readers could list its members."
+        ),
+        CategoryKey.TIMING: (
+            "Gives a date, time or order of events that only a few people would know."
+        ),
+        CategoryKey.PERSONAL_TRAIT: (
+            "Mentions a personal trait, such as gender, age or length of service,"
+            " that could set one person apart from the others who knew."
+        ),
+        CategoryKey.ACCESS: (
+            "Shows who could have seen a document, attended a meeting or used a system."
+        ),
+        CategoryKey.PLACE: (
+            "Points to a specific place, such as an office, a floor or a room,"
+            " that only some people use."
+        ),
+        CategoryKey.DISTINCTIVE_WORDING: (
+            "Quotes or echoes wording that may match how one person speaks or writes,"
+            " or one copy of a document."
+        ),
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Category:
+    """One of our categories, with the description we show for it."""
+
+    key: CategoryKey
+    description: str
+
+
+# Built from every member of CategoryKey, so a key added without a description
+# fails when this module is imported.
+CATEGORIES: Final[tuple[Category, ...]] = tuple(
+    Category(key=key, description=_DESCRIPTIONS[key]) for key in CategoryKey
+)
+_CATEGORY_BY_KEY: Final[Mapping[CategoryKey, Category]] = MappingProxyType(
+    {category.key: category for category in CATEGORIES}
+)
+
+
+class UnknownCategoryError(LookupError):
+    """The model named a category that is not in our table.
+
+    The message is fixed: the key came from the model, and is not repeated.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("The model named a category that is not in the table.")
+
+
+def category_for(key: str) -> Category:
+    """Our category for a key the model sent. Raises `UnknownCategoryError` for any other key."""
+    if key not in CategoryKey:
+        raise UnknownCategoryError
+    return _CATEGORY_BY_KEY[CategoryKey(key)]
+
+
+# Caps on one reply from the model, which covers one chunk of the draft.
+# A reply that goes over the proposal cap is a model that is looping or being
+# steered, so the chunk counts as not checked. 20 is several times what an
+# editor would flag in a chunk of a few thousand words.
+MAX_PROPOSALS: Final = 20
+# A concern is usually two or three details together (a team, a date, a
+# gender). More than 5 passages is no longer one concern.
+MAX_PASSAGES_PER_PROPOSAL: Final = 5
+# About two sentences. A longer passage no longer points at a detail, and a
+# model that copies whole paragraphs would make every finding the whole draft.
+MAX_PASSAGE_LENGTH: Final = 300
+
+
+@dataclass(frozen=True, slots=True)
+class Proposal:
+    """One concern as the model sent it: a category key and the passages it quotes."""
+
+    category: str
+    passages: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Place:
+    """Where a passage appears: `draft[start:end]`, starting on line `line` (from 1)."""
+
+    start: int
+    end: int
+    line: int
+
+
+@dataclass(frozen=True, slots=True)
+class FoundPassage:
+    """A passage that appears in the draft exactly, with every place it appears."""
+
+    text: str
+    places: tuple[Place, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DraftFinding:
+    """A proposal that passed every check, shown with our category, not the model's words."""
+
+    proposal: int
+    category: Category
+    passages: tuple[FoundPassage, ...]
+
+
+class ModelErrorReason(StrEnum):
+    """Why a proposal was not kept. Checked in this order; the first that applies is given."""
+
+    UNKNOWN_CATEGORY = "unknown_category"
+    NO_PASSAGES = "no_passages"
+    TOO_MANY_PASSAGES = "too_many_passages"
+    EMPTY_PASSAGE = "empty_passage"
+    PASSAGE_TOO_LONG = "passage_too_long"
+    PASSAGE_NOT_IN_DRAFT = "passage_not_in_draft"
+
+
+@dataclass(frozen=True, slots=True)
+class ModelError:
+    """A proposal that was not kept: its index in the reply, and why. Never its text."""
+
+    proposal: int
+    reason: ModelErrorReason
+
+
+@dataclass(frozen=True, slots=True)
+class ProposalCheck:
+    """The outcome of checking one reply.
+
+    `proposals_over_cap` counts the proposals past `MAX_PROPOSALS`, which were
+    not checked. When it is above 0, the chunk they came from counts as not
+    checked, even though the proposals within the cap were checked and kept.
+    """
+
+    findings: tuple[DraftFinding, ...]
+    model_errors: tuple[ModelError, ...]
+    proposals_over_cap: int
+
+    @property
+    def hit_proposal_cap(self) -> bool:
+        return self.proposals_over_cap > 0
+
+
+def check_proposals(draft: str, proposals: Sequence[Proposal]) -> ProposalCheck:
+    """Keep the proposals whose category is ours and whose passages all appear in `draft`.
+
+    Proposals past `MAX_PROPOSALS` are not checked and are counted instead.
+    Those within the cap are still checked, because each one that is kept
+    points at real words in the draft.
+    """
+    findings: list[DraftFinding] = []
+    model_errors: list[ModelError] = []
+    for index, proposal in enumerate(proposals[:MAX_PROPOSALS]):
+        outcome = _check_one(draft, index, proposal)
+        if isinstance(outcome, DraftFinding):
+            findings.append(outcome)
+        else:
+            model_errors.append(outcome)
+    return ProposalCheck(
+        findings=tuple(findings),
+        model_errors=tuple(model_errors),
+        proposals_over_cap=max(0, len(proposals) - MAX_PROPOSALS),
+    )
+
+
+def _check_one(draft: str, index: int, proposal: Proposal) -> DraftFinding | ModelError:
+    try:
+        category = category_for(proposal.category)
+    except UnknownCategoryError:
+        # An unknown category is the model's mistake, so it is reported as a
+        # model error for this proposal rather than stopping the whole check.
+        return ModelError(proposal=index, reason=ModelErrorReason.UNKNOWN_CATEGORY)
+    reason = _passage_shape_error(proposal.passages)
+    if reason is not None:
+        return ModelError(proposal=index, reason=reason)
+    found = tuple(_find(draft, passage) for passage in proposal.passages)
+    if any(not passage.places for passage in found):
+        return ModelError(proposal=index, reason=ModelErrorReason.PASSAGE_NOT_IN_DRAFT)
+    return DraftFinding(proposal=index, category=category, passages=found)
+
+
+def _passage_shape_error(passages: tuple[str, ...]) -> ModelErrorReason | None:
+    if not passages:
+        return ModelErrorReason.NO_PASSAGES
+    if len(passages) > MAX_PASSAGES_PER_PROPOSAL:
+        return ModelErrorReason.TOO_MANY_PASSAGES
+    # A passage of only spaces would match between any two words, so it
+    # points at nothing.
+    if any(not passage.strip() for passage in passages):
+        return ModelErrorReason.EMPTY_PASSAGE
+    if any(len(passage) > MAX_PASSAGE_LENGTH for passage in passages):
+        return ModelErrorReason.PASSAGE_TOO_LONG
+    return None
+
+
+def _find(draft: str, passage: str) -> FoundPassage:
+    """Every place `passage` starts in `draft`, overlapping ones included.
+
+    Overlaps count so that no occurrence is hidden: "ha ha" appears twice in
+    "ha ha ha", and the journalist must see both to change either.
+    """
+    places: list[Place] = []
+    start = draft.find(passage)
+    while start != -1:
+        line = draft.count("\n", 0, start) + 1
+        places.append(Place(start=start, end=start + len(passage), line=line))
+        start = draft.find(passage, start + 1)
+    return FoundPassage(text=passage, places=tuple(places))

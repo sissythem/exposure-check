@@ -124,7 +124,7 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 
 | Piece                         | State     | PR |
 | ----------------------------- | --------- | -- |
-| 1. Tooling                    | in review | #2 |
+| 1. Tooling                    | done      | #2 |
 | 2. Draft proposals in core    | planned   |    |
 | 3. Ollama adapter             | planned   |    |
 | 4. Draft evals, default model | planned   |    |
