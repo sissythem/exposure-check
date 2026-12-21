@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Lint what CI runs: the GitHub Actions workflows with actionlint, the
-# workflows and the Dependabot config with zizmor, and the scripts in scripts/
-# with shellcheck. Needs Docker for actionlint and shellcheck. CI runs this on
-# every pull request.
+# workflows and the Dependabot config with zizmor, and the shell scripts in
+# scripts/ with shellcheck. Needs Docker for actionlint and shellcheck. CI
+# runs this on every pull request.
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
@@ -22,9 +22,15 @@ if ! in_actionlint_image "$actionlint_image"; then
 fi
 
 # The actionlint image carries shellcheck, which actionlint uses for `run:`
-# steps; the same copy checks our scripts.
+# steps; the same copy checks our shell scripts, picked by their first line.
+shell_scripts=()
+for file in scripts/*; do
+  if [[ -f "$file" ]] && head -n 1 "$file" | grep -q -E '^#!.*(ba)?sh$'; then
+    shell_scripts+=("$file")
+  fi
+done
 echo "==> shellcheck"
-if ! in_actionlint_image --entrypoint shellcheck "$actionlint_image" scripts/*; then
+if ! in_actionlint_image --entrypoint shellcheck "$actionlint_image" "${shell_scripts[@]}"; then
   failed+=("shellcheck")
 fi
 

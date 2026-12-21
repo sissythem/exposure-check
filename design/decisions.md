@@ -297,46 +297,84 @@ gap.
 
 ## 2026-12-21: two check commands, one for the code and one for what CI runs
 
-**Chosen:** `scripts/check` runs ruff (format and lint), pyright, import-linter and pytest, and
-needs only uv. `scripts/check-workflows` runs actionlint, zizmor and shellcheck over `.github/`
-and `scripts/`, and needs Docker. CI runs both, and the `CI success` job requires both. Each
-script runs every step and then fails if any step failed, so one run lists everything to fix.
+**Chosen:** `scripts/check` runs ruff (format and lint), pyright, a check of suppression comments,
+import-linter and pytest, and needs only uv. `scripts/check-workflows` runs actionlint and zizmor
+over `.github/`, and shellcheck over the shell scripts in `scripts/`, and needs Docker. CI runs
+both, and the `CI success` job requires both. Each script runs every step and then fails if any
+step failed, so one run lists everything to fix.
 
 **Why:** almost every change is to Python code, and its check should not need Docker. Workflows
 and scripts change rarely, but a mistake there weakens every later check, so CI always lints
 them.
 
+**No pre-commit hook:** `scripts/check` takes a few seconds and AGENTS.md asks for it before every
+commit, so a hook would add a second way to run the same checks without catching more.
+
 **Tool versions:** all Python tools, zizmor included, come from `uv.lock`, so they are pinned by
 hash. pyright is installed with its `nodejs` extra, so Node.js also comes from the lockfile
-rather than being downloaded when pyright first runs. actionlint has no wheel on PyPI that
-carries its binary, so it runs from its official Docker image pinned by digest. Dependabot does
-not see that digest, the uv version range in `pyproject.toml` or the Python version in
-`.python-version`; they are updated by hand.
+rather than being downloaded when pyright first runs, and `scripts/check` sets
+`PYRIGHT_PYTHON_IGNORE_WARNINGS`, without which pyright asks pypi.org for a newer version on
+every run. actionlint has no wheel on PyPI that carries its binary, so it runs from its official
+Docker image pinned by digest. Dependabot does not see that digest, the uv version range and the
+`uv_build` range in `pyproject.toml`, or the Python version in `.python-version`; they are updated
+by hand.
 
 **ruff rules:** pyflakes and pycodestyle, plus the families that catch bugs and security
 mistakes (bugbear, bandit, blind except, tryceratops), `PGH` and `RUF`, which reject a type
-suppression without a rule name, and the idiom families listed in `pyproject.toml`.
+suppression without a rule name, `INP`, which rejects a module outside a package (import-linter
+cannot see one), and the idiom families listed in `pyproject.toml`.
+
+**Suppressions:** ruff and pyright check that a suppression names its rule, but not that it gives
+a reason. A grep in `scripts/check` fails on any `pyright:` or `noqa` comment in Python code that
+is not a named suppression followed by `# reason`. That also rejects a file-level pyright mode
+(`# pyright: basic`), a rule turned off by comment and a file-level `# ruff: noqa`. Whether the
+reason is a good one is for review, as is a rule turned off in `pyproject.toml`.
 
 **Alternatives:** one script that runs everything (every contributor would need Docker); workflow
 lint in CI only (a broken workflow would be found only after a push).
 
-## 2026-12-21: the core's import contract names packages before they are installed
+## 2026-12-21: the core's import contract, and what it cannot see
 
-**Chosen:** the import-linter contract forbids `exposure_check.core` from importing
-`exposure_check.adapters`, `exposure_check.cli`, c2pa, httpx, pikepdf, Pillow (`PIL`) and typer,
-directly or through other modules. Only typer is installed so far.
+**Chosen:** the import-linter contract forbids `exposure_check.core` from importing, directly or
+through other modules:
+
+- our own `exposure_check.adapters` and `exposure_check.cli`;
+- c2pa, httpx, pikepdf, Pillow (`PIL`), typer and click;
+- the standard library's `socket`, `ssl`, `http`, `urllib` and `subprocess`.
+
+ruff bans `importlib.import_module` across the repository, because a dynamic import is invisible
+to import-linter and nothing here loads plug-ins. `pathlib` is allowed, because pure code may take
+a path as a value.
 
 **Why:** import-linter builds its graph from import statements, so an import of a package that is
 not installed still breaks the contract; this was checked by adding `import httpx` and
 `from PIL import Image` to the core. A module of our own, though, must exist to be named, so
 `exposure_check.adapters` is an empty package until piece 3 fills it.
 
+**Limits:** the builtins `open()` and `__import__` need no import, so no tool here catches them in
+the core; review holds them. So the contract is named for what it checks, "the core imports no
+I/O library", and AGENTS.md names review for the rest.
+
 **Rules out:** adding each library to the contract only when its piece arrives, which would leave
 the rule unenforced in exactly the pull request that brings the library in.
+
+## 2026-12-21: sockets stay off for the whole test run
+
+**Chosen:** besides `--disable-socket`, `tests/conftest.py` turns sockets off when pytest starts
+and again after each test, and ruff bans the `enable_socket` marker. No test opens a socket: the
+Ollama adapter will be tested through httpx's `MockTransport`, so `--allow-hosts` is not used.
+
+**Why:** `--disable-socket` acts only while each test runs, so code that runs when a test module
+is imported could still connect.
+
+**Limits:** this patches Python's `socket` module in the test process. A test can still reach the
+lower-level `_socket` module, start a subprocess, or ask for the `socket_enabled` fixture; review
+holds those.
 
 ## 2026-12-21: a run that checks nothing does not exit 0
 
 **Chosen:** `exposure-check` with no arguments prints its help and exits with code 2.
 
 **Why:** exit 0 means everything was checked and nothing found. A script that calls the tool with
-an empty file list must not read that as a clean result.
+an empty file list must not read that as a clean result. click's usage errors, such as an unknown
+option, also exit 2, which fits: nothing was checked.

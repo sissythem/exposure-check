@@ -47,6 +47,7 @@ select = [
     "ERA",  # eradicate: commented-out code
     "F",    # pyflakes
     "I",    # isort
+    "INP",  # a module outside a package, which import-linter cannot see
     "N",    # pep8-naming
     "PGH",  # pygrep-hooks: no blanket type: ignore
     "PL",   # pylint
@@ -65,10 +66,17 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 # pytest's assert is how tests check outcomes, and tests compare literal values.
-"tests/**" = ["S101", "PLR2004"]
+# tests/ is not a package: pytest imports each test file by its path.
+"tests/**" = ["S101", "PLR2004", "INP001"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# A dynamic import is invisible to import-linter. Nothing here loads plug-ins,
+# so the ban holds for the whole repository.
+"importlib.import_module".msg = "Import statically, so import-linter can check the import."
+"pytest.mark.enable_socket".msg = "Tests run without sockets; see design/decisions.md."
 
 [tool.pyright]
 include = ["src", "tests"]
@@ -80,8 +88,8 @@ reportUnnecessaryTypeIgnoreComment = "error"
 
 [tool.pytest]
 testpaths = ["tests"]
-# --disable-socket fails any test that opens a socket. A test that needs the
-# local model server will allow 127.0.0.1 alone, with --allow-hosts.
+# --disable-socket fails a test that opens a socket; tests/conftest.py keeps
+# sockets off between tests and while tests are collected too.
 addopts = ["--disable-socket", "-ra"]
 strict = true
 
@@ -90,18 +98,26 @@ root_package = "exposure_check"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "The core does no I/O"
+name = "The core imports no I/O library"
 type = "forbidden"
 source_modules = ["exposure_check.core"]
 # Packages that are not installed yet are still caught, because the import
 # graph is built from import statements. A module of our own must exist to be
-# named here. Pillow is imported as PIL.
+# named here. Pillow is imported as PIL. pathlib is allowed, because pure code
+# may take a path as a value. open() and __import__ are builtins, which no
+# import contract sees; review holds them.
 forbidden_modules = [
     "exposure_check.adapters",
     "exposure_check.cli",
     "c2pa",
+    "click",
+    "http",
     "httpx",
     "pikepdf",
     "PIL",
+    "socket",
+    "ssl",
+    "subprocess",
     "typer",
+    "urllib",
 ]

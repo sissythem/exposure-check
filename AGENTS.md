@@ -10,10 +10,10 @@ plan below; so far the command only prints its help.
 scripts/check
 ```
 
-Run it before every commit. It runs ruff (format and lint), pyright, import-linter and pytest,
-and reports every failure in one run. If you change `.github/` or `scripts/`, also run
-`scripts/check-workflows` (actionlint, zizmor and shellcheck; needs Docker). CI runs both, and the
-`CI success` job fails if either fails.
+Run it before every commit. It runs ruff (format and lint), pyright, a check of suppression
+comments, import-linter and pytest, and reports every failure in one run. If you change
+`.github/` or `scripts/`, also run `scripts/check-workflows` (actionlint, zizmor and shellcheck;
+needs Docker). CI runs both, and the `CI success` job fails if either fails.
 
 ## Docs, and when to read them
 
@@ -34,9 +34,9 @@ the plan lands; until then, review holds them.
 - **exposure-check connects to nothing but the local model server.** Only a literal loopback
   address, no proxy settings from the environment, no redirects, and no draft sent until
   `/api/show` reports no `remote_host`. C2PA reading runs with `remote_manifest_fetch` and
-  `ocsp_fetch` off. (pytest-socket `--disable-socket` fails any test that opens a socket in the
-  test process, from piece 1; adapter tests, from piece 3; a test of the C2PA settings, from
-  piece 12; review of every dependency change)
+  `ocsp_fetch` off. (pytest-socket and `tests/conftest.py` fail a test run that opens a socket
+  through Python's `socket` module while tests are collected or run, from piece 1; adapter tests,
+  from piece 3; a test of the C2PA settings, from piece 12; review of every dependency change)
 - **The process opens no file for writing and changes no input.** The report goes to standard
   output; DEDA works in a temporary folder that is removed. (tests that a run creates no file and
   leaves inputs byte-for-byte unchanged, from pieces 5 and 10; review)
@@ -52,12 +52,15 @@ the plan lands; until then, review holds them.
   files are hostile input to native parsers. (tests, from piece 6)
 - **Lookups over outside data fail loudly.** A table from a format's field names or the model's
   categories to our meanings raises on an unknown key rather than guessing. (tests; review)
-- **`exposure_check.core` does no I/O.** It imports no adapter, httpx, Pillow, pikepdf, c2pa or
-  typer. (import-linter, from piece 1)
+- **`exposure_check.core` does no I/O.** It imports no adapter, the command line, httpx, Pillow,
+  pikepdf, c2pa, typer, click, or the standard library's `socket`, `ssl`, `http`, `urllib` or
+  `subprocess`, and calls no `importlib.import_module`. (import-linter and ruff, from piece 1;
+  review for `open()` and `__import__`, which need no import)
 - **No dependency under the GPL or AGPL in the package.** GPL tools such as DEDA run as separate
   programs. (review of every dependency change)
 - **Strict types.** pyright in strict mode over `src` and `tests`; a suppression names its rule
-  and the reason on the same line. (pyright and ruff, from piece 1)
+  and the reason on the same line. (pyright, ruff and the suppressions step of `scripts/check`,
+  from piece 1; review for whether the reason holds)
 - **Invented data only.** Examples, fixtures and eval drafts use obviously invented people,
   places and devices. The one exception is a published sample file from a format's own project
   (such as the C2PA samples), kept with a note of its source and licence. (review)

@@ -46,17 +46,24 @@ uv run exposure-check --help
 scripts/check
 ```
 
-This runs, in order, ruff's formatter and linter, pyright in strict mode, import-linter (the core
-may not import the adapters, the command line, typer or the file and network libraries), and
-pytest with sockets disabled. Every step runs even if an earlier one fails, and the script exits
-non-zero if any did.
+This runs, in order:
+
+- ruff's formatter and linter;
+- pyright in strict mode;
+- a check that every `pyright: ignore` and `noqa` names its rule and gives a reason;
+- import-linter: the core may not import the adapters, the command line, typer, click, the file
+  and network libraries, or the standard library's `socket`, `ssl`, `http`, `urllib` and
+  `subprocess`. `open()` and `__import__` need no import, so review holds those;
+- pytest, with sockets turned off.
+
+Every step runs even if an earlier one fails, and the script exits non-zero if any did.
 
 ```sh
 scripts/check-workflows
 ```
 
-This lints what CI runs: actionlint and zizmor over `.github/`, and shellcheck over `scripts/`.
-It needs Docker, for actionlint and shellcheck.
+This lints what CI runs: actionlint and zizmor over `.github/`, and shellcheck over the shell
+scripts in `scripts/`. It needs Docker, for actionlint and shellcheck.
 
 CI runs both scripts on every pull request and on `main`. The `CI success` job fails unless both
 pass. Dependabot proposes updates to the Python dependencies and the pinned actions weekly.

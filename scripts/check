@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
-# Run every check on the Python code: format, lint, types, the import
-# contract and the tests. Each check runs even if an earlier one failed, so
-# one run shows everything to fix. Exits non-zero if any check failed.
+# Run every check on the Python code: format, lint, types, suppression
+# comments, the import contract and the tests. Each check runs even if an
+# earlier one failed, so one run shows everything to fix. Exits non-zero if
+# any check failed.
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 
+# Without this, the pyright package asks pypi.org for a newer version on
+# every run.
+export PYRIGHT_PYTHON_IGNORE_WARNINGS=1
+
 # --locked fails if uv.lock does not match pyproject.toml, rather than
-# quietly updating it.
-uv sync --locked --quiet || exit 1
+# quietly updating it. Nothing else can run without the environment.
+if ! uv sync --locked --quiet; then
+  echo "Failed: lockfile" >&2
+  exit 1
+fi
 
 failed=()
 
@@ -21,9 +29,44 @@ run() {
   fi
 }
 
+# Prints the Python files the checks cover: those in src/ and tests/, and
+# scripts whose first line names python.
+python_files() {
+  find src tests -name '*.py'
+  local file
+  for file in scripts/*; do
+    if [[ -f "$file" ]] && head -n 1 "$file" | grep -q '^#!.*python'; then
+      echo "$file"
+    fi
+  done
+}
+
+# A suppression must name its rules and give a reason after them:
+#   x = f()  # pyright: ignore[reportUnknownVariableType]  # the library is untyped
+# Any other pyright or noqa comment fails, including a file-level pyright mode
+# (`# pyright: basic`), a rule turned off by comment (`# pyright: reportX=false`)
+# and a file-level `# ruff: noqa`.
+check_suppressions() {
+  local named_with_reason='#[[:space:]]*(pyright: ignore\[[A-Za-z]+(, *[A-Za-z]+)*\]|noqa: [A-Z]+[0-9]+(, *[A-Z]+[0-9]+)*)[[:space:]]+#[[:space:]]*[^[:space:]]'
+  local found
+  found=$(python_files | xargs grep -H -n -i -E '#.*(pyright:|noqa)' | grep -v -E "$named_with_reason")
+  if [[ -n "$found" ]]; then
+    echo "$found"
+    echo "A suppression must name its rules and give a reason, as in:"
+    echo "  # pyright: ignore[reportUnknownVariableType]  # the library is untyped"
+    return 1
+  fi
+}
+
 run "format" ruff format --check
 run "lint" ruff check
 run "types" pyright
+
+echo "==> suppressions"
+if ! check_suppressions; then
+  failed+=("suppressions")
+fi
+
 run "imports" lint-imports
 run "tests" pytest
 
