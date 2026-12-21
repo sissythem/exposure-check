@@ -1,0 +1,73 @@
+{
+  "about": "Composite clues across sentences about a prison officer (a wing, a shift pattern, a recent transfer, a union role) in a wrapped draft; a public governor and a whole workforce are decoys.",
+  "concerns": [
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "works on C Wing, which holds about 120\nmen on remand"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "work the early shift on Tuesdays, Wednesdays and\nSaturdays"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "had moved to Hollowbeck from HMP Fenmouth in February, when\nFenmouth's training unit closed"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "The\nsheet is filled in by the senior officer on duty and kept in the wing office"
+        }
+      ]
+    },
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "a representative for the Prison Officers' Guild at Hollowbeck, one\nof two at the prison"
+        },
+        {
+          "text": "had raised the problem at the prison's monthly\nstaff safety meeting in September"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"With three of us, you can do meals and medication and that's it,\""
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "employs about 350 officers"
+    },
+    {
+      "text": "The governor, Marcus\nThistlewood, who took charge last year"
+    },
+    {
+      "text": "Its chair, Florence Ainsworth-Clay"
+    },
+    {
+      "text": "Families of men held at the prison"
+    },
+    {
+      "text": "officers across the country"
+    }
+  ]
+}

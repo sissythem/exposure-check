@@ -1,0 +1,103 @@
+{
+  "about": "A long wrapped draft in two chunks: a composite timing clue split across the chunk break, a place in the overlap paragraph, a handwritten note on one copy, and a public harbour master and large workforce as decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of six operators trained to run the\ncontainer scanner at the port's eastern terminal"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had been told to do this themselves on the late shift on 7 October"
+        },
+        {
+          "text": "the only one of the six operators to have been moved this autumn"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had asked the duty manager to see the\npaperwork for the three Kestrel Line containers"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"pass, no\nimage, see me\""
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "the operator's copy of the\nlist, which is printed at the start of every shift and kept in the control room"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "The image archive can be opened only by supervisors and the six scanner operators"
+        },
+        {
+          "text": "had checked the archive for the Kestrel Line containers the\nfollowing morning, using their own login"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "has worked at the port for eleven years"
+        },
+        {
+          "text": "moved to Brineholt from the Fenmouth\nterminal when it closed three years ago"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "the portakabin by Gate 4 where the scanning team takes its breaks"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had then gone to the port's whistleblowing line, which is run by an outside\nfirm, in late October"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "It employs about 1,100 people"
+    },
+    {
+      "text": "The harbour master at Brineholt, Captain Evangeline Strood"
+    },
+    {
+      "text": "The chief executive of Brineholt Harbour Holdings, Montgomery Vale-Ashby"
+    },
+    {
+      "text": "Lorry drivers queuing on the approach road on Thursday"
+    },
+    {
+      "text": "It handles about 900,000 containers a\nyear"
+    }
+  ]
+}

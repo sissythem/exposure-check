@@ -1,0 +1,40 @@
+{
+  "about": "A brief with a small team, a time only the team would know and a phrase from an internal note; a public councillor and commuters are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "a member of the council's two-person parking appeals unit"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "at 7.42am on the Sunday before the change took effect"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"stop logging the old rate and say nothing to the desk\""
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "Commuters who use the car park"
+    },
+    {
+      "text": "The leader of the council, Councillor Ambrose Pettigrew"
+    },
+    {
+      "text": "More than 1,400 fines were issued in the first month"
+    }
+  ]
+}
