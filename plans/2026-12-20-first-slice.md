@@ -138,8 +138,8 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | ----------------------------- | --------- | -- |
 | 1. Tooling                    | done      | #2 |
 | 2. Draft proposals in core    | done      | #3 |
-| 3. Ollama adapter             | in review | #4 |
-| 3b. Whitespace in passages    | planned   |    |
+| 3. Ollama adapter             | done      | #4 |
+| 3b. Whitespace in passages    | in review | #5 |
 | 4. Draft evals, default model | planned   |    |
 | 5. Report and command line    | planned   |    |
 | 6. Worker processes           | planned   |    |
