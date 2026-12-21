@@ -1,5 +1,6 @@
 """The `dev` command: checks for people and agents working on exposure-check."""
 
+import time
 from pathlib import Path
 from typing import Annotated
 
@@ -95,6 +96,71 @@ def try_draft(
     read = read_draft(_read_text(draft), model=model)
     typer.echo(render_read(read))
     raise typer.Exit(exit_code(read))
+
+
+@app.command(name="eval-draft")
+def eval_draft(
+    directory: Annotated[
+        Path,
+        typer.Argument(
+            help="A folder of drafts (NAME.md) with answer files (NAME.json).",
+            exists=True,
+            file_okay=False,
+        ),
+    ],
+    model: Annotated[
+        list[str], typer.Option(help="An Ollama model to measure. Give it once per model.")
+    ],
+    details: Annotated[
+        bool,
+        typer.Option(help="Also list, per draft, the concerns missed and each wrong flag."),
+    ] = False,
+) -> None:
+    """Read every draft three times with each model, and score the reads against the answers.
+
+    Prints recall, wrong flags and speed per run and over the runs, and each
+    gate's verdict on the worst run. Writes no file. Exits 0 when every model
+    passes every gate, 1 when any gate fails, and 2 when the drafts or answer
+    files cannot be used. Needs Ollama on 127.0.0.1:11434; see evals/README.md.
+    """
+    # Imported here for the same reason as in check-proposals.
+    from exposure_check.adapters import ollama  # noqa: PLC0415 # see the comment above
+    from exposure_check_dev.eval_render import (  # noqa: PLC0415 # see the comment above
+        render_header,
+        render_model,
+    )
+    from exposure_check_dev.eval_run import (  # noqa: PLC0415 # see the comment above
+        RUN_SETTINGS,
+        EvalSetError,
+        Harness,
+        load_set,
+        prompt_sha256,
+        run_once,
+    )
+    from exposure_check_dev.eval_scoring import judge  # noqa: PLC0415 # see the comment above
+
+    try:
+        drafts = load_set(directory)
+    except EvalSetError as error:
+        # The message names the file and the place, never a value.
+        typer.echo(str(error), err=True)
+        raise typer.Exit(2) from None
+    typer.echo(render_header(directory, drafts, prompt_sha256()))
+    harness = Harness(
+        read=ollama.read_draft,
+        clock=time.monotonic,
+        progress=lambda line: typer.echo(line, err=True),
+    )
+    all_passed = True
+    for name in model:
+        runs = [
+            (setting, run_once(drafts, model=name, setting=setting, harness=harness))
+            for setting in RUN_SETTINGS
+        ]
+        gates = judge([run for _, run in runs])
+        all_passed = all_passed and gates.all_passed
+        typer.echo(render_model(name, runs, gates, details=details))
+    raise typer.Exit(0 if all_passed else 1)
 
 
 def _read_text(path: Path) -> str:

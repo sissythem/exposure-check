@@ -8,6 +8,7 @@ from exposure_check.core.draft import (
     CategoryKey,
     ModelError,
     ModelErrorReason,
+    NearMiss,
     Place,
     Proposal,
     UnknownCategoryError,
@@ -93,7 +94,7 @@ def test_a_proposal_that_fails_a_check_is_a_model_error(
     result = check_proposals(DRAFT, [proposal])
 
     assert result.findings == ()
-    assert result.model_errors == (ModelError(proposal=0, reason=reason),)
+    assert [(error.proposal, error.reason) for error in result.model_errors] == [(0, reason)]
 
 
 @pytest.mark.parametrize(
@@ -203,6 +204,58 @@ def test_whitespace_does_not_loosen_quotes_case_or_punctuation() -> None:
     assert [finding.proposal for finding in result.findings] == [3]
 
 
+NEAR = 'She said "keep it quiet" to the night-shift supervisor, Ms Fenwick.'
+
+
+@pytest.mark.parametrize(
+    ("passages", "near_miss"),
+    [
+        pytest.param(("Keep It Quiet",), NearMiss.CASE, id="case"),
+        pytest.param(("ms fenwick", "the night-shift"), NearMiss.CASE, id="case in one of two"),
+        pytest.param(("\u201ckeep it quiet\u201d",), NearMiss.QUOTES, id="curly double quotes"),
+        pytest.param(("said \u2018keep",), NearMiss.OTHER, id="single for double is other"),
+        pytest.param(("night\u2013shift",), NearMiss.DASHES, id="en dash for a hyphen"),
+        pytest.param(("night\u2212shift",), NearMiss.DASHES, id="minus sign for a hyphen"),
+        pytest.param(("\u201cKeep it",), NearMiss.OTHER, id="case and quotes together"),
+        pytest.param(("the day shift",), NearMiss.OTHER, id="changed words"),
+        pytest.param(("Ms Fenwick", "the day shift"), NearMiss.OTHER, id="one passage invented"),
+    ],
+)
+def test_a_passage_lost_to_one_kind_of_change_is_counted_as_that_kind(
+    passages: tuple[str, ...], near_miss: NearMiss
+) -> None:
+    result = check_proposals(NEAR, [_proposal(*passages)])
+
+    assert result.findings == ()
+    assert result.model_errors == (
+        ModelError(proposal=0, reason=ModelErrorReason.PASSAGE_NOT_IN_DRAFT, near_miss=near_miss),
+    )
+
+
+def test_quotes_and_dashes_are_loosened_in_the_draft_too() -> None:
+    draft = "The \u201cwhite\u2014room\u201d note"
+
+    result = check_proposals(draft, [_proposal('"white'), _proposal("white-room")])
+
+    assert [error.near_miss for error in result.model_errors] == [
+        NearMiss.QUOTES,
+        NearMiss.DASHES,
+    ]
+
+
+@pytest.mark.parametrize(
+    "proposal",
+    [
+        pytest.param(_proposal("board meeting", category="seniority"), id="unknown category"),
+        pytest.param(_proposal("x" * (MAX_PASSAGE_LENGTH + 1)), id="passage too long"),
+    ],
+)
+def test_only_a_passage_not_in_the_draft_has_a_near_miss(proposal: Proposal) -> None:
+    (error,) = check_proposals(DRAFT, [proposal]).model_errors
+
+    assert error.near_miss is None
+
+
 def test_a_passage_made_of_pattern_syntax_is_matched_as_text() -> None:
     draft = "The file was named (draft) v2.*[final]?"
 
@@ -244,7 +297,9 @@ def test_kept_proposals_and_model_errors_keep_their_index_in_the_reply() -> None
 
     assert [finding.proposal for finding in result.findings] == [0, 2]
     assert result.model_errors == (
-        ModelError(proposal=1, reason=ModelErrorReason.PASSAGE_NOT_IN_DRAFT),
+        ModelError(
+            proposal=1, reason=ModelErrorReason.PASSAGE_NOT_IN_DRAFT, near_miss=NearMiss.OTHER
+        ),
     )
     assert not result.hit_proposal_cap
 

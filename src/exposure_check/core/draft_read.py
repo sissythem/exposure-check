@@ -22,6 +22,7 @@ from exposure_check.core.draft import (
     Category,
     FoundPassage,
     ModelErrorReason,
+    NearMiss,
     check_proposals,
     find_passage,
 )
@@ -71,11 +72,15 @@ class ReadFinding:
 
 @dataclass(frozen=True, slots=True)
 class ChunkModelError:
-    """A proposal that was not kept: where it was, and why. Never its text."""
+    """A proposal that was not kept: where it was, and why. Never its text.
+
+    `near_miss` is set only for a passage not in the draft; see `NearMiss`.
+    """
 
     chunk: int
     proposal: int
     reason: ModelErrorReason
+    near_miss: NearMiss | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +165,12 @@ def _check_chunk(draft: str, chunk: Chunk, reply: ChunkReply) -> _ChunkOutcome:
             for finding in check.findings
         ),
         model_errors=tuple(
-            ChunkModelError(chunk=chunk.index, proposal=error.proposal, reason=error.reason)
+            ChunkModelError(
+                chunk=chunk.index,
+                proposal=error.proposal,
+                reason=error.reason,
+                near_miss=error.near_miss,
+            )
             for error in check.model_errors
         ),
         not_checked=NotCheckedReason.OVER_PROPOSAL_CAP if check.hit_proposal_cap else None,

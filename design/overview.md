@@ -223,5 +223,7 @@ The first slice is being built. The tooling is in place (piece 1): the checks, C
 that prints its help. The core can check the model's proposals about a draft against the draft
 (piece 2, `core/draft.py`). The Ollama adapter (piece 3, `adapters/ollama.py`) splits a draft into
 chunks, sends each to a local model and combines what comes back, and `dev try-draft` shows it on
-an invented draft. The command itself does not read a draft yet, and no file is checked. The
-plan's Current state table shows each piece.
+an invented draft. `dev eval-draft` (piece 4) scores the draft read on the invented drafts in
+`evals/` against gates set before any held-back run; no default model is recorded yet. The command
+itself does not read a draft yet, and no file is checked. The plan's Current state table shows
+each piece.

@@ -64,9 +64,25 @@ CHAT_TIMEOUT: Final = httpx.Timeout(
 )
 CHAT_DEADLINE_SECONDS: Final = 900.0
 
-# The same chunk gives the same reply, so a run can be repeated and compared.
-_TEMPERATURE: Final = 0
-_SEED: Final = 0
+
+@dataclass(frozen=True, slots=True)
+class Sampling:
+    """How the model picks each token: `options.temperature` and `options.seed`.
+
+    The defaults are what the tool ships: at temperature 0 the same chunk gives
+    the same reply, so a run can be repeated and compared. `dev eval-draft`
+    also runs at other settings; see design/decisions.md.
+    """
+
+    temperature: float = 0.0
+    seed: int = 0
+
+
+SHIPPED_SAMPLING: Final = Sampling()
+# A thinking model such as qwen3 would otherwise spend its reply budget on
+# reasoning. Ollama accepts `false` for a model that does not think, and
+# refuses only `true`.
+THINK: Final = False
 
 
 _MAX_PORT: Final = 65535
@@ -133,11 +149,12 @@ def is_cloud_model(model: str) -> bool:
     return bool(colon) and (tag == "cloud" or tag.endswith("-cloud"))
 
 
-def read_draft(
+def read_draft(  # noqa: PLR0913 # all but the draft are keyword-only, with defaults
     draft: str,
     *,
     model: str,
     server: Server = DEFAULT_SERVER,
+    sampling: Sampling = SHIPPED_SAMPLING,
     transport: httpx.BaseTransport | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> DraftRead | DraftRefused:
@@ -145,6 +162,7 @@ def read_draft(
 
     `draft` must already have its line endings as `\n`, as Python's text
     reading gives them; a `\r` would hide paragraph breaks from the chunker.
+    `sampling` is for the evals; the tool sends the shipped settings.
     `transport` replaces the network in tests, and `clock` the time.
     """
     try:
@@ -162,7 +180,7 @@ def read_draft(
         refusal = _check_model(session, model)
         if refusal is not None:
             return DraftRefused(reason=refusal)
-        replies = [_read_chunk(session, model, template, chunk) for chunk in chunks]
+        replies = [_read_chunk(session, model, sampling, template, chunk) for chunk in chunks]
     return combine(draft, chunks, replies)
 
 
@@ -206,7 +224,9 @@ def _check_model(session: _Session, model: str) -> RefusalReason | None:
     return None
 
 
-def _read_chunk(session: _Session, model: str, template: str, chunk: Chunk) -> ChunkReply:
+def _read_chunk(
+    session: _Session, model: str, sampling: Sampling, template: str, chunk: Chunk
+) -> ChunkReply:
     """The text of the model's reply for one chunk, or why the chunk is not checked."""
     messages = build_messages(template, chunk.text)
     body: dict[str, object] = {
@@ -217,10 +237,7 @@ def _read_chunk(session: _Session, model: str, template: str, chunk: Chunk) -> C
         ],
         "stream": False,
         "format": reply_schema(),
-        # A thinking model such as qwen3 would otherwise spend its reply
-        # budget on reasoning. Ollama accepts `false` for a model that does
-        # not think, and refuses only `true`.
-        "think": False,
+        "think": THINK,
         # Without these, Ollama drops the start of a prompt that is too long
         # for the context, or of the reply, and says nothing. With them it
         # refuses the prompt, or stops the reply as cut short.
@@ -229,8 +246,8 @@ def _read_chunk(session: _Session, model: str, template: str, chunk: Chunk) -> C
         "options": {
             "num_ctx": NUM_CTX,
             "num_predict": REPLY_TOKENS,
-            "temperature": _TEMPERATURE,
-            "seed": _SEED,
+            "temperature": sampling.temperature,
+            "seed": sampling.seed,
         },
     }
     try:

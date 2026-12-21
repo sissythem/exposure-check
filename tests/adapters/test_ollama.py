@@ -14,6 +14,7 @@ from exposure_check.adapters.ollama import (
     CHAT_TIMEOUT,
     MAX_REPLY_BYTES,
     SHOW_TIMEOUT,
+    Sampling,
     Server,
     read_draft,
 )
@@ -260,6 +261,25 @@ def test_the_chat_request_asks_for_one_reply_in_the_schema_with_the_draft_in_tag
     assert system["role"] == "system"
     assert "`small_group`" in system["content"]
     assert user == {"role": "user", "content": f"<draft>\n{DRAFT}\n</draft>"}
+
+
+def test_sampling_settings_other_than_the_shipped_ones_reach_the_request() -> None:
+    fake = FakeOllama()
+
+    read_draft(
+        DRAFT,
+        model="invented-model",
+        sampling=Sampling(temperature=0.3, seed=2),
+        transport=httpx.MockTransport(fake.handle),
+    )
+
+    (body,) = fake.chat_bodies()
+    assert body["options"] == {
+        "num_ctx": NUM_CTX,
+        "num_predict": 2048,
+        "temperature": 0.3,
+        "seed": 2,
+    }
 
 
 def test_each_request_carries_its_own_time_limits() -> None:
