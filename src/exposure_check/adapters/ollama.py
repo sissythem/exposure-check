@@ -70,8 +70,9 @@ class Sampling:
     """How the model picks each token: `options.temperature` and `options.seed`.
 
     The defaults are what the tool ships: at temperature 0 the same chunk gives
-    the same reply, so a run can be repeated and compared. `dev eval-draft`
-    also runs at other settings; see design/decisions.md.
+    the same reply while the model stays loaded, so runs can be compared. The
+    first reply after it loads can differ. `dev eval-draft` also runs at other
+    settings; see design/decisions.md.
     """
 
     temperature: float = 0.0

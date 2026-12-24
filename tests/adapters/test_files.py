@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from exposure_check.adapters.files import read_draft_text, read_head
-from exposure_check.core.report import DraftGap, OpenFailure
+from exposure_check.core.report import MAX_DRAFT_BYTES, DraftGap, OpenFailure
 
 type Read = Callable[[Path], str | bytes]
 
@@ -137,18 +137,38 @@ def test_a_draft_is_read_as_text_with_plain_line_ends(
     assert read_draft_text(draft) == expected
 
 
+def test_a_draft_that_is_not_utf8_is_refused(draft: Path) -> None:
+    draft.write_bytes("Café".encode("latin-1"))
+
+    assert read_draft_text(draft) is DraftGap.NOT_UTF8
+
+
 @pytest.mark.parametrize(
-    ("raw", "expected"),
+    "raw",
     [
-        pytest.param("Café".encode("latin-1"), DraftGap.NOT_UTF8, id="Latin-1"),
-        pytest.param("Leak".encode("utf-16"), DraftGap.NOT_UTF8, id="UTF-16"),
-        pytest.param(b"%PDF-1.7\nall ASCII", DraftGap.NOT_PLAIN_TEXT, id="a PDF of plain ASCII"),
-        pytest.param(b"PK\x03\x04\xff", DraftGap.NOT_PLAIN_TEXT, id="a Word file"),
+        pytest.param(b"%PDF-1.7\nall ASCII", id="PDF"),
+        pytest.param(b"\xef\xbb\xbf%PDF-1.7\n", id="PDF after a byte order mark"),
+        pytest.param(b"\r\n \t%PDF-1.7\n", id="PDF after whitespace"),
+        pytest.param(b"\n\xef\xbb\xbf\n%PDF-1.7\n", id="PDF after both"),
+        pytest.param(b"PK\x03\x04\xff", id="Word"),
+        pytest.param(b"{\\rtf1\\ansi The leak.}", id="RTF"),
+        pytest.param(b"\xef\xbb\xbf\n{\\rtf1\\ansi The leak.}", id="RTF after a mark and a line"),
+        pytest.param("Leak".encode("utf-16"), id="UTF-16 with a byte order mark"),
+        pytest.param("Leak".encode("utf-16-le"), id="UTF-16, little-endian"),
+        pytest.param("Leak".encode("utf-16-be"), id="UTF-16, big-endian"),
+        pytest.param(b"The leak was logged.\x00", id="a NUL at the end"),
     ],
 )
-def test_a_draft_that_is_not_plain_text_is_refused(
-    raw: bytes, expected: DraftGap, draft: Path
-) -> None:
+def test_a_draft_in_another_format_is_refused(raw: bytes, draft: Path) -> None:
     draft.write_bytes(raw)
 
-    assert read_draft_text(draft) is expected
+    assert read_draft_text(draft) is DraftGap.NOT_PLAIN_TEXT
+
+
+def test_a_draft_up_to_the_size_cap_is_read_and_one_byte_more_is_refused(draft: Path) -> None:
+    draft.write_bytes(b"a" * MAX_DRAFT_BYTES)
+    at_the_cap = read_draft_text(draft)
+    draft.write_bytes(b"a" * (MAX_DRAFT_BYTES + 1))
+
+    assert at_the_cap == "a" * MAX_DRAFT_BYTES
+    assert read_draft_text(draft) is DraftGap.TOO_LARGE

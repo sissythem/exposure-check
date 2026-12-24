@@ -163,8 +163,8 @@ flowchart LR
   prints calls a file or draft safe.
 - **The report** lists findings by file, then anything that could not be checked and why. The
   exit code adds up: 1 when something was found, 2 when anything could not be checked, so 3 means
-  both and 0 means everything was checked and nothing found. A run
-  that breaks exits 2, never 1. A file the tool cannot read is never reported as clean.
+  both and 0 means everything was checked and nothing found. A run that breaks exits 2, never 1.
+  A file the tool cannot read is never reported as clean.
 
 ## The local model
 
@@ -178,8 +178,7 @@ Ollama can also run cloud models, which send the prompt to ollama.com. exposure-
 against that in code: it refuses a server address that is not loopback and a model whose name
 marks it as a cloud model, and asks the server about the model (`/api/show`) and refuses one that
 reports a remote host. These checks read names and what the server says, so the server remains a
-trust assumption. The README also tells
-users how to turn Ollama's cloud features off.
+trust assumption. The README also tells users how to turn Ollama's cloud features off.
 
 Which model is the default is decided by measurement, not taste: the first slice builds a small
 set of invented drafts with the details a careful editor would flag, keeps part of it back from
@@ -192,6 +191,10 @@ before the run.
   report says a clean run is not a clearance. No model has yet passed the gates set for a default:
   on invented drafts the best missed about a third of the concerns, and two in five of its flags
   were wrong (`design/decisions.md`, "no default model yet").
+- **Two runs on the same draft may differ,** even at temperature 0. With qwen3:4b, runs made just
+  after Ollama loaded the model gave a slightly different reply from runs made while it was already
+  loaded, even when another draft had loaded it (`design/decisions.md`, "a repeated read can
+  differ, even at temperature 0").
 - **No image or audio understanding.** Faces, reflections, landmarks, screen contents and voices
   are not checked.
 - **Printer dots need a good scan, DEDA, and the journalist to say which images are scans.**

@@ -2,7 +2,17 @@ import json
 
 import pytest
 
-from exposure_check.core.report import FileGap, FileReport, Report
+from exposure_check.core.draft import CATEGORIES, Place
+from exposure_check.core.report import (
+    DraftGap,
+    DraftNotChecked,
+    DraftReport,
+    FileGap,
+    FileReport,
+    Report,
+    ReportedFinding,
+    ReportedPassage,
+)
 from exposure_check.render import render_json, render_text, visible
 
 
@@ -44,3 +54,19 @@ def test_a_hostile_file_name_is_escaped_in_text_and_kept_whole_in_ascii_json() -
     assert render_text(report).startswith("memo\\x1b[2J\\u202e\\udcffé.pdf\n")
     assert as_json.isascii()
     assert json.loads(as_json)["files"][0]["path"] == path
+
+
+def test_a_hostile_draft_path_is_escaped_in_text() -> None:
+    draft = DraftNotChecked(path="draft\x1b[2J\u202e.md", reason=DraftGap.NO_MODEL)
+
+    assert render_text(Report(files=(), draft=draft)).startswith("Draft: draft\\x1b[2J\\u202e.md\n")
+
+
+def test_a_backslash_or_quote_in_a_passage_cannot_pass_for_an_escape_or_its_end() -> None:
+    passage = ReportedPassage(text=r'\x1b": line 9', places=(Place(0, 13, 1),), total_places=1)
+    finding = ReportedFinding(category=CATEGORIES[0], passages=(passage,))
+    draft = DraftReport(
+        path="draft.md", part_count=1, findings=(finding,), not_kept=(), not_checked=()
+    )
+
+    assert '    "\\\\x1b\\": line 9": line 1\n' in render_text(Report(files=(), draft=draft))

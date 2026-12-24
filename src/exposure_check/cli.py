@@ -1,8 +1,11 @@
 """The `exposure-check` command line.
 
 The exit code is part of the report: 1 for found, 2 for not checked, 3 for
-both. So every way of stopping early must end without flag 1, and Python and
-typer both use 1 for a failure. `_Command` keeps them from doing so.
+both. Python and typer both use 1 for a failure, so `_Command` turns any
+failure while the arguments are read or the command runs into 2. Two things
+are outside its reach: a failure before the command starts (a broken install,
+a PYTHONIOENCODING that names no encoding), which exits 1, and a signal that
+kills the process.
 """
 
 import sys
@@ -67,6 +70,15 @@ class _Command(TyperCommand):
             return super().invoke(ctx)
 
 
+def _path(raw: str) -> Path:
+    # `Path("")` is the current folder, so an unset shell variable would be
+    # reported as a folder that nobody named.
+    if not raw:
+        message = "the path is empty. If it came from a variable, check that it is set."
+        raise typer.BadParameter(message)
+    return Path(raw)
+
+
 app = typer.Typer(
     # Shell completion is installed by writing to the user's shell profile,
     # and this tool must not write files.
@@ -83,24 +95,33 @@ def main(  # noqa: PLR0913 # one parameter for each option of the command
     ctx: typer.Context,
     paths: Annotated[
         list[Path] | None,
-        typer.Argument(metavar="FILE", help="The files going out with the story."),
+        typer.Argument(metavar="FILE", parser=_path, help="The files going out with the story."),
     ] = None,
     *,
     scan: Annotated[
         list[Path] | None,
         typer.Option(
             metavar="FILE",
+            parser=_path,
             help="A scan of a printed page, also to be checked for printer tracking dots."
             " Give it once per file.",
         ),
     ] = None,
-    draft: Annotated[
-        Path | None,
-        typer.Option(metavar="FILE", help="The draft of the story, as plain text in UTF-8."),
-    ] = None,
-    model: Annotated[
-        str | None,
+    # Lists, so that a second one is seen: for a single value, typer keeps the
+    # last and says nothing, and a draft would go unchecked unnoticed.
+    drafts: Annotated[
+        list[Path] | None,
         typer.Option(
+            "--draft",
+            metavar="FILE",
+            parser=_path,
+            help="The draft of the story, as plain text in UTF-8. Give it once.",
+        ),
+    ] = None,
+    models: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--model",
             metavar="NAME",
             help="The model in your local Ollama that reads the draft. There is no default yet.",
         ),
@@ -126,6 +147,8 @@ def main(  # noqa: PLR0913 # one parameter for each option of the command
 
     2: something was not checked.
     """
+    draft = _at_most_one("--draft", drafts)
+    model = _at_most_one("--model", models)
     # A blank name, as an unset shell variable gives, counts as none.
     model = None if no_draft_read or model is None or not model.strip() else model
     if model is not None and draft is None:
@@ -141,6 +164,15 @@ def main(  # noqa: PLR0913 # one parameter for each option of the command
     )
     _write(render_json(report) if as_json else render_text(report))
     raise typer.Exit(report.exit_flags)
+
+
+def _at_most_one[Value](option: str, values: list[Value] | None) -> Value | None:
+    if not values:
+        return None
+    if len(values) > 1:
+        message = f"{option} was given more than once. Run the command once for each."
+        raise typer.TyperException(message)
+    return values[0]
 
 
 def _check_files(paths: Iterable[Path], scans: Iterable[Path]) -> Iterable[FileReport]:

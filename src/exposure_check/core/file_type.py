@@ -33,6 +33,11 @@ _SIGNATURES: Final[tuple[tuple[bytes, FileType], ...]] = (
     (b"PK\x03\x04", FileType.ZIP),
 )
 
+# What may come before a signature in a draft: a UTF-8 byte order mark and
+# ASCII whitespace, in any order. No signature starts with any of these bytes.
+_BEFORE_A_DRAFT: Final = b"\xef\xbb\xbf \t\r\n\v\f"
+_RTF: Final = b"{\\rtf"
+
 # How many bytes `detect_file_type` needs. WebP's signature is the longest:
 # "RIFF", four bytes of size, then "WEBP".
 HEAD_LENGTH: Final = 12
@@ -46,3 +51,15 @@ def detect_file_type(head: bytes) -> FileType | None:
         if head.startswith(signature):
             return file_type
     return None
+
+
+def looks_like_plain_text(raw: bytes) -> bool:
+    """Whether a draft that starts with `raw` could be plain text in UTF-8.
+
+    Some other formats are valid UTF-8, and the model would be reading their
+    source and finding nothing. Stricter than `detect_file_type`, because here
+    the careful answer is to refuse: a signature counts after whitespace too.
+    A NUL is never in plain text, and is every other byte of English in UTF-16.
+    """
+    start = raw.lstrip(_BEFORE_A_DRAFT)
+    return b"\x00" not in raw and not start.startswith(_RTF) and detect_file_type(start) is None

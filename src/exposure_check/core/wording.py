@@ -11,6 +11,7 @@ from exposure_check.core.draft import MAX_PROPOSALS, ModelErrorReason
 from exposure_check.core.draft_read import NotCheckedReason, RefusalReason
 from exposure_check.core.file_type import FileType
 from exposure_check.core.report import (
+    MAX_DRAFT_BYTES,
     DraftGap,
     DraftNotCheckedReason,
     FileGap,
@@ -61,24 +62,33 @@ def file_not_checked_text(reason: FileNotCheckedReason) -> str:
 
 
 def draft_not_checked_text(reason: DraftNotCheckedReason) -> str:
+    # One return, so the table stays one exhaustive match.
     match reason:
+        case OpenFailure.FOLDER:
+            text = "it is a folder. Give the file that holds the draft."
         case OpenFailure():
-            return _open_failure_text(reason)
+            text = _open_failure_text(reason)
         case RefusalReason():
-            return refusal_text(reason)
+            text = refusal_text(reason)
         case DraftGap.NO_MODEL:
-            return "no model was named to read it. Name one from your Ollama with --model."
+            text = "no model was named to read it. Name one from your Ollama with --model."
         case DraftGap.READ_TURNED_OFF:
-            return "the draft read was turned off with --no-draft-read."
+            text = "the draft read was turned off with --no-draft-read."
         case DraftGap.NOT_UTF8:
-            return "it is not UTF-8 text. Save it as plain text in UTF-8."
+            text = "it is not UTF-8 text. Save it as plain text in UTF-8."
         case DraftGap.NOT_PLAIN_TEXT:
-            return (
-                "it is not plain text: it starts like an image, a PDF or an Office file."
-                " Save its text as plain text in UTF-8."
+            text = (
+                "it is not plain text in UTF-8, but another format or encoding, such as RTF,"
+                " a PDF, a Word file or UTF-16. Save it as plain text in UTF-8."
+            )
+        case DraftGap.TOO_LARGE:
+            text = (
+                f"it is larger than {MAX_DRAFT_BYTES // (1024 * 1024)} MiB, about 170,000 words."
+                " Give only the text of the story."
             )
         case _:
             assert_never(reason)
+    return text
 
 
 def _open_failure_text(reason: OpenFailure) -> str:

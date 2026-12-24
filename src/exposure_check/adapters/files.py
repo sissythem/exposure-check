@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 from typing import BinaryIO, Final
 
-from exposure_check.core.file_type import HEAD_LENGTH, detect_file_type
-from exposure_check.core.report import DraftGap, OpenFailure
+from exposure_check.core.file_type import HEAD_LENGTH, looks_like_plain_text
+from exposure_check.core.report import MAX_DRAFT_BYTES, DraftGap, OpenFailure
 
 if sys.platform == "win32":
     # Windows has neither flag, and needs O_BINARY to leave the bytes as they
@@ -42,13 +42,15 @@ def read_draft_text(path: Path) -> str | OpenFailure | DraftGap:
         if isinstance(opened, OpenFailure):
             return opened
         with opened:
-            head = opened.read(HEAD_LENGTH)
-            # A PDF can be valid UTF-8, and the model would be reading its source.
-            if detect_file_type(head) is not None:
-                return DraftGap.NOT_PLAIN_TEXT
-            raw = head + opened.read()
+            # One byte past the cap tells a draft that is too large from one that just fits.
+            raw = opened.read(MAX_DRAFT_BYTES + 1)
     except OSError as error:
         return _failure_for(error)
+    # First, because "not plain text" is the more useful answer for a large PDF.
+    if not looks_like_plain_text(raw):
+        return DraftGap.NOT_PLAIN_TEXT
+    if len(raw) > MAX_DRAFT_BYTES:
+        return DraftGap.TOO_LARGE
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:

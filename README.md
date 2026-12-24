@@ -31,7 +31,8 @@ uv run --locked exposure-check --draft examples/draft.md --no-draft-read
 
 This needs no model. It shows the report's form, with the draft listed as not checked. To have the
 draft read, start [Ollama](https://ollama.com), pull a model and name it. This one is only an
-example, and what it finds is no guarantee:
+example. What it finds is no guarantee, and a run made just after Ollama loads the model may differ
+slightly from later ones:
 
 ```sh
 ollama pull qwen3:4b
@@ -39,9 +40,8 @@ uv run --locked exposure-check --draft examples/draft.md --model qwen3:4b
 ```
 
 Name the files going out with the story too, such as `photo.jpg memo.pdf`, and give a scan of a
-printed page as `--scan FILE`. `--json` prints the
-same report as JSON. The report goes to standard output only, and it holds passages of your draft,
-so take care where you redirect it.
+printed page as `--scan FILE`. `--json` prints the same report as JSON. The report goes to standard
+output only, and it holds passages of your draft, so take care where you redirect it.
 
 | Exit code | Meaning                                                             |
 | --------- | ------------------------------------------------------------------- |
@@ -49,7 +49,9 @@ so take care where you redirect it.
 | 1         | Something was found                                                 |
 | 2         | Something was not checked, the options were wrong or the run failed |
 | 3         | Something was found and something was not checked                    |
-| 130       | You stopped the run with Ctrl-C                                     |
+
+Ctrl-C and other signals that stop the run give codes above 3; Ctrl-C gives 130. A script should
+compare the whole code, and treat any code other than 0 to 3 as a run that broke.
 
 ### Keep the draft on your machine
 

@@ -1007,6 +1007,8 @@ written down before those are run.
 - _`--model` without `--draft` is a usage error:_ nothing is checked and the exit code is 2. The
   likely cause is a forgotten `--draft`, and a report without the draft could be taken for a full
   one.
+- _`--draft` or `--model` given twice is a usage error._ Only the last would count, and the report
+  would not mention the other draft.
 
 **Why:** a journalist may publish text with no files. A missing model is already one of the
 reasons for exit flag 2 (see "one command, with exit codes as two flags"), and stopping the run
@@ -1022,9 +1024,9 @@ leaves the exit code alone. The report shows no chunk or proposal number and no 
 try-draft` still lists each one with its numbers.
 
 **Why:** the chunk was sent, read and answered, so it was checked; the model's answer was partly
-wrong. qwen3:4b loses about one proposal a draft, so a flag would fire on many runs, and a second
-run at temperature 0 gives the same answer. Flag 2 would then stop meaning that something went
-unread. The numbers point at nothing a journalist can see.
+wrong. qwen3:4b loses about one proposal a draft, so a flag would fire on many runs, and running
+again seldom changes the answer (see "a repeated read can differ" below). Flag 2 would then stop
+meaning that something went unread. The numbers point at nothing a journalist can see.
 
 **Costs:** a script that reads only the exit code does not learn of a lost proposal, and about
 half of those lost in the evals differ from the draft only in case, so some are real concerns.
@@ -1048,7 +1050,7 @@ through the story); no bound in JSON (the two forms would then say different thi
 
 ## 2026-12-24: a run that breaks exits 2, never 1
 
-**Chosen:** the command turns every way of stopping early into an exit code without flag 1:
+**Chosen:** once the command has started, no way of failing gives an exit code of 1:
 
 - an unexpected exception exits 2 and prints one fixed sentence with the exception's type, and no
   message, traceback or value;
@@ -1060,7 +1062,9 @@ and 1 means "found". Python's traceback also quotes the exception's message, whi
 of the draft.
 
 **Not covered:** a failure while Python is still importing the package, such as a broken install,
-still exits 1 with a traceback. No input has been read by then, so it holds no value.
+still exits 1 with a traceback. No input has been read by then, so it holds no value. A run killed
+by a signal gives the shell's code for it, such as 143, whose bits mean nothing here: a script
+should compare the whole code, and treat any but 0 to 3 as a broken run.
 
 ## 2026-12-24: file types are told by a file's first bytes
 
@@ -1089,11 +1093,15 @@ between is refused too. A file that is missing or cannot be read is not checked,
 on.
 
 **Why:** a pipe can block for ever and a device can be read for ever. A link can point at a file
-other than the one about to be published.
+other than the one about to be published. Only the last part of a path is checked for being a
+link: a folder on the way to the file may be one, as home folders on some systems are.
 
 **The draft** must be UTF-8 text, with or without a byte order mark. Its line endings are turned
-into `\n`. A draft that starts like one of the types above is refused as not plain text: a PDF can
-be valid UTF-8, and the model would be reading its source.
+into `\n`. A draft is refused as not plain text when it holds a NUL, starts as RTF does, or starts
+like one of the types above, even after a byte order mark or blank space. A PDF, an RTF file and
+UTF-16 text can all be valid UTF-8, and the model would be reading their source. A draft over 1
+MiB (about 170,000 words) is not checked: it would be read into memory whole and take the model a
+very long time.
 
 ## 2026-12-24: the report's shape and wording
 
@@ -1101,6 +1109,8 @@ be valid UTF-8, and the model would be reading its source.
 
 - The report ends every time by saying that a run with no findings is not a clearance. When a
   draft is given it also says that the draft read is advisory. JSON carries both sentences.
+- In JSON, the draft has no `findings` field when it was not sent, or when no part of it was
+  checked and nothing was found, so a script cannot take an empty list for a result.
 - `schema_version` is 1. It goes up when a field is removed, renamed or changes meaning, not when
   one is added.
 - The wording for each reason lives in `core/wording.py`, and the `dev` command uses it too. Each
@@ -1111,3 +1121,20 @@ be valid UTF-8, and the model would be reading its source.
 **Why the escaping:** a draft may quote a hostile document, and a file name may come from one. An
 escape sequence printed as it is could hide a finding by moving the cursor over it, and a
 character that reverses the direction of text could make a name read as another.
+
+## 2026-12-24: a repeated read can differ, even at temperature 0
+
+**Found:** the entry "a context of 8,192 tokens, and chunks of 10,240 characters" says that
+temperature 0 and a fixed seed give a chunk the same reply each run. That is not quite so. With
+qwen3:4b on Ollama 0.40.25, `examples/draft.md` gave one reply in both runs made just after the
+model was loaded, and another in all nine runs made while it was already loaded. That held when a
+different draft had loaded it. The first reply had one finding more, and one passage fewer.
+
+**Likely cause, not confirmed:** with the model loaded, Ollama reuses the start of the prompt it
+has already processed, which changes the arithmetic slightly.
+
+**Chosen:** nothing changes in what is sent, and the overview lists it as a known gap. One draft
+and one model is a small test, so how large the difference can be is not known. Ollama unloads an
+idle model after a few minutes, so a journalist's run is often the first after loading, while the
+evals in piece 4 read one draft after another and measured almost only the other case. Piece 4b
+should measure both.

@@ -199,7 +199,7 @@ def test_json_carries_the_same_facts_as_the_text(serve: Serve, pdf: str) -> None
         ],
         "draft": {
             "path": DRAFT,
-            "read": True,
+            "sent": True,
             "part_count": 1,
             "findings": [
                 {
@@ -264,7 +264,11 @@ def test_a_draft_that_was_refused_exits_2_and_never_reads_as_nothing_found(
     assert exit_code == 2
     assert f"  Not checked: {refusal_text(reason)}\n" in output
     assert "Nothing was flagged" not in output
-    assert "findings" not in report["draft"]
+    assert report["draft"] == {
+        "path": DRAFT,
+        "sent": False,
+        "not_checked": [{"reason": reason, "message": refusal_text(reason)}],
+    }
 
 
 @pytest.mark.parametrize("reason", NotCheckedReason)
@@ -275,17 +279,24 @@ def test_a_part_that_was_not_checked_is_named_and_exits_2(
     outcome(DraftRead(chunk_count=3, findings=(), model_errors=(), not_checked=(part,)))
 
     exit_code, output = _run("--draft", DRAFT, *MODEL)
+    _, report = _run_json("--draft", DRAFT, *MODEL)
 
+    message = part_not_checked_text(reason)
     assert exit_code == 2
-    assert f"part 2 of 3 of the draft: {part_not_checked_text(reason)}\n" in output
+    assert f"part 2 of 3 of the draft: {message}\n" in output
+    assert report["draft"]["not_checked"] == [{"part": 2, "reason": reason, "message": message}]
+    # The other two parts were checked, so "nothing found" is a result here.
+    assert report["draft"]["findings"] == []
 
 
 def test_a_draft_with_no_part_checked_does_not_say_nothing_was_flagged(serve: Serve) -> None:
     serve(SENTINEL)
 
     exit_code, output = _run("--draft", DRAFT, *MODEL)
+    _, report = _run_json("--draft", DRAFT, *MODEL)
 
     assert exit_code == 2
+    assert "findings" not in report["draft"]
     assert "Nothing was flagged" not in output
     assert SENTINEL not in output
 
@@ -506,24 +517,42 @@ def test_ctrl_c_exits_130(monkeypatch: pytest.MonkeyPatch) -> None:
     assert exit_code == 130
 
 
-@pytest.mark.parametrize(
-    ("args", "message"),
-    [
-        pytest.param(("absent.pdf",), "The report could not be written.", id="a report"),
-        pytest.param(("--help",), "", id="the help"),
-    ],
-)
-def test_a_closed_pipe_exits_2(args: tuple[str, ...], message: str) -> None:
-    # A real process, because the exit code also depends on what Python does
-    # with its output streams as it shuts down.
+# The command with a draft read that finds nothing, so that a run that goes well
+# exits 0 and only a broken output can make it 2.
+STUBBED = """
+from exposure_check.adapters import ollama
+from exposure_check.cli import app
+from exposure_check.core.draft_read import DraftRead
+ollama.read_draft = lambda *_, **__: DraftRead(1, (), (), ())
+app()
+"""
+REPORT = ("--draft", DRAFT, *MODEL)
+FULL = pytest.mark.skipif(not Path("/dev/full").exists(), reason="there is no /dev/full")
+
+
+def _run_with_output(redirect: str, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
+    """Run the command in a real process, with its output redirected by a shell.
+
+    A real process, because the exit code also depends on what Python does with
+    its output streams as it shuts down. Descriptor 3 is a pipe nobody reads.
+    """
     read_end, write_end = os.pipe()
     os.close(read_end)
-    command = Path(sys.executable).with_name("exposure-check")
     try:
-        result = subprocess.run(  # noqa: S603 # our own command, with arguments written above
-            [command, *args],
-            stdout=write_end,
-            stderr=subprocess.PIPE,
+        return subprocess.run(  # noqa: S603 # our own script, with arguments written in this file
+            [
+                "/bin/sh",
+                "-c",
+                f'exec 3>&"$1"; shift; exec "$@" {redirect}',
+                "sh",
+                str(write_end),
+                sys.executable,
+                "-c",
+                STUBBED,
+                *args,
+            ],
+            pass_fds=[write_end],
+            capture_output=True,
             text=True,
             timeout=30,
             check=False,
@@ -531,10 +560,112 @@ def test_a_closed_pipe_exits_2(args: tuple[str, ...], message: str) -> None:
     finally:
         os.close(write_end)
 
+
+def test_a_report_that_is_written_exits_0() -> None:
+    # Without this, the cases below could exit 2 for a reason of their own.
+    assert _run_with_output("", REPORT).returncode == 0
+
+
+NOT_WRITTEN = "The report could not be written. Count everything as not checked.\n"
+
+
+@pytest.mark.parametrize(
+    ("args", "redirect", "message"),
+    [
+        pytest.param(REPORT, ">&3", NOT_WRITTEN, id="report, closed pipe"),
+        pytest.param(REPORT, ">&-", NOT_WRITTEN, id="report, stdout closed"),
+        pytest.param(REPORT, ">/dev/full", NOT_WRITTEN, id="report, stdout full", marks=FULL),
+        pytest.param(REPORT, ">&3 2>&3", "", id="report, both on a closed pipe"),
+        pytest.param(("--help",), ">&3", "", id="help, closed pipe"),
+        pytest.param(
+            ("--help",),
+            ">/dev/full",
+            "exposure-check stopped on an unexpected error (OSError)."
+            " Count everything as not checked.\n",
+            id="help, stdout full",
+            marks=FULL,
+        ),
+        pytest.param(("--bad",), "2>&3", "", id="usage error, closed pipe"),
+        pytest.param(("--bad",), "2>&-", "", id="usage error, stderr closed"),
+        pytest.param(("--bad",), "2>/dev/full", "", id="usage error, stderr full", marks=FULL),
+    ],
+)
+def test_output_that_cannot_be_written_exits_2(
+    args: tuple[str, ...], redirect: str, message: str
+) -> None:
+    result = _run_with_output(redirect, args)
+
     assert result.returncode == 2
-    assert result.stderr.startswith(message)
-    assert "Traceback" not in result.stderr
-    assert "Exception ignored" not in result.stderr
+    # The whole of it: no traceback, and no "Exception ignored" as Python exits.
+    assert result.stderr == message
+
+
+@pytest.mark.parametrize(
+    ("option", "values"),
+    [
+        pytest.param("--draft", (DRAFT, "other.md"), id="two drafts"),
+        pytest.param("--draft", (DRAFT, DRAFT), id="the same draft twice"),
+        pytest.param("--model", ("invented:1b", "invented:2b"), id="two models"),
+    ],
+)
+def test_a_repeated_draft_or_model_is_a_usage_error_and_nothing_is_sent(
+    option: str, values: tuple[str, str], serve: Serve, sent: list[str]
+) -> None:
+    serve(NOTHING)
+    once = MODEL if option == "--draft" else ("--draft", DRAFT)
+    twice = [part for value in values for part in (option, value)]
+
+    result = runner.invoke(app, [*once, *twice], prog_name="exposure-check")
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert f"{option} was given more than once" in result.stderr
+    assert sent == []
+
+
+@pytest.mark.parametrize("args", [("",), ("--scan", ""), ("--draft", "", *MODEL)], ids=repr)
+def test_an_empty_path_is_a_usage_error(args: tuple[str, ...]) -> None:
+    result = runner.invoke(app, args, prog_name="exposure-check")
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert "the path is empty" in result.stderr
+
+
+def test_a_folder_given_as_the_draft_asks_for_the_file(tmp_path: Path) -> None:
+    exit_code, output = _run("--draft", str(tmp_path), *MODEL)
+
+    assert exit_code == 2
+    assert "it is a folder. Give the file that holds the draft." in output
+
+
+@pytest.mark.parametrize("args", [(), (*MODEL, "--no-draft-read")], ids=["no model", "turned off"])
+def test_a_draft_that_no_model_will_read_is_not_opened(
+    args: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[object] = []
+
+    def record(path: object, *_: object) -> int:
+        opened.append(path)
+        raise PermissionError
+
+    monkeypatch.setattr(os, "open", record)
+
+    exit_code, _ = _run("--draft", DRAFT, *args)
+
+    assert exit_code == 2
+    assert opened == []
+
+
+def test_the_report_ends_with_both_standing_sentences_word_for_word() -> None:
+    _, output = _run("--draft", DRAFT, "--no-draft-read")
+
+    # Written out, not taken from the code, so a change of meaning is seen here.
+    assert output.endswith(
+        "\nThe draft read is advisory: the model misses some details and flags others wrongly.\n"
+        "A run with no findings is not a clearance:"
+        " these files and this text may still expose a source.\n"
+    )
 
 
 def test_characters_the_terminal_cannot_show_do_not_stop_the_report() -> None:

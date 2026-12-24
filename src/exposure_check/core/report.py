@@ -25,6 +25,11 @@ from exposure_check.core.file_type import FileType, detect_file_type
 # The total and the passage are enough to search for those past the tenth.
 MAX_PLACES_SHOWN: Final = 10
 
+# About 170,000 words, longer than most books, so more is likely the wrong
+# file. It is also about 100 parts for the model, at several seconds or more
+# each, and a bound on what is held in memory.
+MAX_DRAFT_BYTES: Final = 1024 * 1024
+
 
 class ExitFlag(IntFlag):
     """The parts of the exit code. 0 means everything was checked and nothing found."""
@@ -59,6 +64,7 @@ class DraftGap(StrEnum):
     READ_TURNED_OFF = "read_turned_off"
     NOT_UTF8 = "not_utf8"
     NOT_PLAIN_TEXT = "not_plain_text"
+    TOO_LARGE = "too_large"
 
 
 type FileNotCheckedReason = OpenFailure | FileGap
@@ -118,6 +124,11 @@ class DraftReport:
     findings: tuple[ReportedFinding, ...]
     not_kept: tuple[NotKept, ...]
     not_checked: tuple[PartNotChecked, ...]
+
+    @property
+    def has_result(self) -> bool:
+        """Whether "nothing was found" would mean something: a part was checked in full."""
+        return bool(self.findings) or len(self.not_checked) < self.part_count
 
 
 @dataclass(frozen=True, slots=True)

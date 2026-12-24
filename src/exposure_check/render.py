@@ -93,7 +93,7 @@ def _read_lines(draft: DraftReport) -> Iterator[str]:
         for passage in finding.passages:
             yield f"    {_quoted(passage.text)}: {_places(passage)}"
     # Left out when no part was checked: "nothing" would then sound like a result.
-    if not draft.findings and len(draft.not_checked) < draft.part_count:
+    if not draft.findings and draft.has_result:
         yield "  Nothing was flagged in what was checked."
     for item in draft.not_checked:
         yield (
@@ -153,27 +153,28 @@ def _file_fields(file: FileReport) -> dict[str, object]:
 
 
 def _draft_fields(draft: DraftReport | DraftNotChecked) -> dict[str, object]:
-    # A draft that was not read has no "findings" key, so a script that looks
-    # for one fails rather than seeing an empty list.
+    # "findings" is left out when no part of the draft has a result, so a
+    # script that looks for it fails rather than seeing an empty list.
     if isinstance(draft, DraftNotChecked):
         message = draft_not_checked_text(draft.reason)
         return {
             "path": draft.path,
-            "read": False,
+            "sent": False,
             "not_checked": [{"reason": draft.reason, "message": message}],
         }
+    findings = [
+        {
+            "category": finding.category.key,
+            "description": finding.category.description,
+            "passages": [_passage_fields(passage) for passage in finding.passages],
+        }
+        for finding in draft.findings
+    ]
     return {
         "path": draft.path,
-        "read": True,
+        "sent": True,
         "part_count": draft.part_count,
-        "findings": [
-            {
-                "category": finding.category.key,
-                "description": finding.category.description,
-                "passages": [_passage_fields(passage) for passage in finding.passages],
-            }
-            for finding in draft.findings
-        ],
+        **({"findings": findings} if draft.has_result else {}),
         "not_checked": [
             {
                 "part": item.part,

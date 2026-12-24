@@ -39,11 +39,14 @@ Add `--json` to either command. The fields are:
 - `schema_version`: 1. It goes up when a field is removed, renamed or changes meaning.
 - `files`: for each file its `path`, its `type` (or null when it is not known) and `not_checked`, a
   list of `reason` and `message`.
-- `draft`: null when no draft was given. Otherwise its `path`, whether it was `read`, and
-  `not_checked`. Only a draft that was read has the other fields: `part_count`, `findings`
-  and `suggestions_not_kept`. In `not_checked`, each item then names its `part`, counted from 1.
-- `findings`: each has a `category`, its `description` and its `passages`. A passage has its `text`,
-  the `line` of each of its first ten `places`, and `total_places`.
+- `draft`: null when no draft was given. Otherwise its `path`, whether it was `sent` to the
+  model, and `not_checked`. Only a draft that was sent has the other fields: `part_count`,
+  `findings` and `suggestions_not_kept`. In `not_checked`, each item then names its `part`,
+  counted from 1.
+- `findings`: left out when nothing was found and no part was checked in full. An empty list means
+  that nothing was found in what was checked. Each finding has a `category`, its `description` and
+  its `passages`. A passage has its `text`, the `line` of each of its first ten `places`, and
+  `total_places`.
 - `notes`: the sentences that end the text report.
 
 ## The check of the model's proposals about a draft
