@@ -152,7 +152,7 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | 3b. Whitespace in passages    | done      | #5 |
 | 4. Draft evals                | done      | #6 |
 | 4b. The default model         | planned   |    |
-| 5. Report and command line    | planned   |    |
+| 5. Report and command line    | in review | #8 |
 | 6. Worker processes           | planned   |    |
 | 7. Images                     | planned   |    |
 | 8. Office properties          | planned   |    |
