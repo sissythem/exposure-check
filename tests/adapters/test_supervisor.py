@@ -21,6 +21,7 @@ FAKE_WORKER = (sys.executable, "-I", "-B", str(Path(__file__).with_name("fake_wo
 SENTINEL = "Zebedee Quorn"
 GIB = 1024**3
 FOUND_PDF = FileRead(file_type=FileType.PDF)
+GOOD_RESULT = '{"type": "pdf", "inspection": null}'
 
 # Enough for a busy machine. Only a worker that hangs is given less.
 GENEROUS = 25.0
@@ -177,6 +178,10 @@ def test_a_worker_that_needs_too_much_memory_says_so(path: Path) -> None:
     assert _read(path, "run out of memory", "--little-memory") is ReadFailure.OUT_OF_MEMORY
 
 
+def test_a_disk_that_fails_while_a_worker_reads_says_so(path: Path) -> None:
+    assert _read(path, "fail as a disk does") is ReadFailure.DISK_FAILED
+
+
 def test_a_worker_is_limited_before_it_reads_the_file(path: Path) -> None:
     # It may reserve 1 GiB but not much over 2, and leaves no core dump.
     assert _read(path, "check limits") == FOUND_PDF
@@ -221,10 +226,13 @@ def test_a_worker_is_not_told_the_path(path: Path) -> None:
     assert _read(path, "look for the path") == FOUND_PDF
 
 
-def test_a_worker_that_fails_prints_nothing_even_when_somebody_listens() -> None:
-    result = subprocess.run(  # noqa: S603 # our own script, with input written here
-        FAKE_WORKER, input=b"raise", capture_output=True, timeout=GENEROUS, check=False
-    )
+def test_a_worker_that_fails_prints_nothing_even_when_somebody_listens(path: Path) -> None:
+    path.write_text("raise", encoding="utf-8")
+
+    with path.open("rb") as file:
+        result = subprocess.run(  # noqa: S603 # our own script, with input written here
+            FAKE_WORKER, stdin=file, capture_output=True, timeout=GENEROUS, check=False
+        )
 
     assert result.returncode == 1
     assert (result.stdout, result.stderr) == (b"", b"")
@@ -237,14 +245,17 @@ def test_a_worker_that_fails_prints_nothing_even_when_somebody_listens() -> None
         pytest.param("not JSON", id="not JSON"),
         pytest.param('["pdf"]', id="a list"),
         pytest.param("{}", id="no type"),
-        pytest.param('{"type": "pdf", "name": "memo"}', id="a key too many"),
-        pytest.param('{"type": "pdf", "type": null}', id="a key twice"),
-        pytest.param('{"type": "Zebedee Quorn"}', id="a type we do not have"),
-        pytest.param('{"type": ["pdf"]}', id="a type that is no string"),
-        pytest.param('{"type": "pdf"} {}', id="two results"),
+        pytest.param('{"type": "pdf"}', id="no inspection"),
+        pytest.param('{"type": "pdf", "inspection": null, "name": "memo"}', id="a key too many"),
+        pytest.param('{"type": "pdf", "inspection": null, "type": null}', id="a key twice"),
+        pytest.param('{"type": "Zebedee Quorn", "inspection": null}', id="a type we do not have"),
+        pytest.param('{"type": ["pdf"], "inspection": null}', id="a type that is no string"),
+        pytest.param(GOOD_RESULT + " {}", id="two results"),
         pytest.param("[" * 100_000, id="deep nesting"),
-        pytest.param('{"type": "\udcff"}', id="not UTF-8"),
-        pytest.param('{"type": "pdf"}' + " " * MAX_RESULT_BYTES, id="over the cap"),
+        pytest.param('{"type": "\udcff", "inspection": null}', id="not UTF-8"),
+        pytest.param(
+            '{"type": "pdf", "inspection": null}' + " " * MAX_RESULT_BYTES, id="over the cap"
+        ),
     ],
 )
 def test_a_result_of_any_other_shape_is_unusable(printed: str, path: Path, tmp_path: Path) -> None:
@@ -261,13 +272,13 @@ def test_a_worker_that_exits_with_no_result_gave_an_unusable_one(path: Path) -> 
 
 
 def test_a_good_result_from_a_worker_that_then_failed_is_dropped(path: Path) -> None:
-    code = """import sys; print('{"type": "pdf"}'); sys.exit(1)"""
+    code = f"import sys; print({GOOD_RESULT!r}); sys.exit(1)"
 
     assert _read_with_code(path, code) is ReadFailure.CRASHED
 
 
 def test_an_ignored_sigchld_does_not_turn_a_failed_worker_into_a_good_one(path: Path) -> None:
-    code = """import sys; print('{"type": "pdf"}'); sys.exit(1)"""
+    code = f"import sys; print({GOOD_RESULT!r}); sys.exit(1)"
     before = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 
     try:
@@ -295,7 +306,7 @@ def test_a_child_left_by_a_worker_that_ended_well_is_stopped_too(path: Path, ali
 if os.fork() == 0:
     os.close(1)
     time.sleep(60)
-print('{{"type": "pdf"}}')
+print({GOOD_RESULT!r})
 """
 
     assert _read_with_code(path, code) == FOUND_PDF
@@ -303,7 +314,7 @@ print('{{"type": "pdf"}}')
 
 
 def test_a_worker_has_a_session_of_its_own(path: Path) -> None:
-    code = """import os; os.getsid(0) == os.getpid() and print('{"type": "pdf"}')"""
+    code = f"import os; os.getsid(0) == os.getpid() and print({GOOD_RESULT!r})"
 
     assert _read_with_code(path, code) == FOUND_PDF
 

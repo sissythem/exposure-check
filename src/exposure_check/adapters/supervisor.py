@@ -18,7 +18,7 @@ from contextlib import contextmanager, suppress
 from types import FrameType
 from typing import IO, BinaryIO, Final
 
-from exposure_check.adapters.worker import OUT_OF_MEMORY_EXIT_CODE
+from exposure_check.adapters import exit_codes
 from exposure_check.core.file_read import (
     MAX_RESULT_BYTES,
     FileRead,
@@ -172,8 +172,10 @@ def _seconds_until(deadline: float) -> float:
 def _failure_for(exit_code: int) -> ReadFailure | None:
     if exit_code == 0:
         return None
-    if exit_code == OUT_OF_MEMORY_EXIT_CODE:
+    if exit_code == exit_codes.OUT_OF_MEMORY:
         return ReadFailure.OUT_OF_MEMORY
+    if exit_code == exit_codes.DISK_FAILED:
+        return ReadFailure.DISK_FAILED
     # Popen gives a process ended by a signal the signal's number, negated.
     if sys.platform != "win32" and exit_code == -signal.SIGALRM:
         return ReadFailure.TIMED_OUT

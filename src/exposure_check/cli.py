@@ -138,8 +138,8 @@ def main(  # noqa: PLR0913 # one parameter for each option of the command
 ) -> None:
     """Check the files and the draft of a story for details that could expose a source.
 
-    This version reads the draft only. It names a file's type, but it cannot
-    check any file yet, and the report says so.
+    This version reads the draft, and the metadata of JPEG, PNG, TIFF and WebP
+    images. It cannot check other files yet, and the report says so.
 
     Exit codes, which add up:
 

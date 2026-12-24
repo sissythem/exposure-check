@@ -3,7 +3,7 @@
 Both renderers print this and nothing else, so text and JSON say the same
 things. A draft that was read and a draft that was not are different types, and
 only the first has findings, so a refusal cannot come out as a draft with
-nothing found.
+nothing found. A file says for itself whether "nothing was found" would be true.
 """
 
 from collections import Counter
@@ -19,8 +19,9 @@ from exposure_check.core.draft_read import (
     NotCheckedReason,
     RefusalReason,
 )
-from exposure_check.core.file_read import FileRead
+from exposure_check.core.file_read import FileRead, ReadGap
 from exposure_check.core.file_type import FileType
+from exposure_check.core.rules import FileFinding, UnknownFields, judge
 
 # A journalist who changes one copy of a passage must know about the others.
 # The total and the passage are enough to search for those past the tenth.
@@ -61,6 +62,7 @@ class ReadFailure(StrEnum):
 
     TIMED_OUT = "timed_out"
     OUT_OF_MEMORY = "out_of_memory"
+    DISK_FAILED = "disk_failed"
     CRASHED = "crashed"
     UNUSABLE_RESULT = "unusable_result"
     NOT_STARTED = "not_started"
@@ -84,7 +86,7 @@ class DraftGap(StrEnum):
     TOO_LARGE = "too_large"
 
 
-type FileNotCheckedReason = OpenFailure | ReadFailure | FileGap
+type FileNotCheckedReason = OpenFailure | ReadFailure | FileGap | ReadGap
 type DraftNotCheckedReason = OpenFailure | DraftGap | RefusalReason
 
 
@@ -95,6 +97,24 @@ class FileReport:
     path: str
     file_type: FileType | None
     not_checked: tuple[FileNotCheckedReason, ...]
+    findings: tuple[FileFinding, ...] = ()
+    unknown_fields: UnknownFields | None = None
+    was_inspected: bool = False
+
+    @property
+    def has_result(self) -> bool:
+        """Whether "nothing was found" would mean something.
+
+        Not for a damaged file: what was lost could be the one thing to find.
+        """
+        is_whole = self.was_inspected and ReadGap.DAMAGED not in self.not_checked
+        return bool(self.findings) or is_whole
+
+    @property
+    def exit_flags(self) -> ExitFlag:
+        found = ExitFlag.FOUND if self.findings else ExitFlag(0)
+        has_gap = bool(self.not_checked) or self.unknown_fields is not None
+        return found | (ExitFlag.NOT_CHECKED if has_gap else ExitFlag(0))
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,8 +186,8 @@ class Report:
     @property
     def exit_flags(self) -> ExitFlag:
         flags = ExitFlag(0)
-        if any(file.not_checked for file in self.files):
-            flags |= ExitFlag.NOT_CHECKED
+        for file in self.files:
+            flags |= file.exit_flags
         if isinstance(self.draft, DraftNotChecked):
             flags |= ExitFlag.NOT_CHECKED
         elif self.draft is not None:
@@ -184,20 +204,23 @@ def read_flags(read: DraftRead | DraftReport) -> ExitFlag:
 def report_file(
     path: str, outcome: FileRead | OpenFailure | ReadFailure, *, is_scan: bool
 ) -> FileReport:
-    """The report on one file, from what was read or the reason nothing was.
-
-    No type has an inspector yet, so every file is reported as not checked.
-    """
-    file_type = None
-    reasons: list[FileNotCheckedReason] = []
+    """The report on one file, from what was read or the reason nothing was."""
+    dots = (FileGap.PRINTER_DOTS,) if is_scan else ()
     if isinstance(outcome, OpenFailure | ReadFailure):
-        reasons.append(outcome)
-    else:
-        file_type = outcome.file_type
-        reasons.append(FileGap.TYPE_NOT_SUPPORTED if file_type else FileGap.UNKNOWN_TYPE)
-    if is_scan:
-        reasons.append(FileGap.PRINTER_DOTS)
-    return FileReport(path=path, file_type=file_type, not_checked=tuple(reasons))
+        return FileReport(path=path, file_type=None, not_checked=(outcome, *dots))
+    file_type, inspection = outcome.file_type, outcome.inspection
+    if inspection is None:
+        gap = FileGap.TYPE_NOT_SUPPORTED if file_type else FileGap.UNKNOWN_TYPE
+        return FileReport(path=path, file_type=file_type, not_checked=(gap, *dots))
+    findings, unknown_fields = judge(inspection.observations)
+    return FileReport(
+        path=path,
+        file_type=file_type,
+        not_checked=(*inspection.gaps, *dots),
+        findings=findings,
+        unknown_fields=unknown_fields,
+        was_inspected=True,
+    )
 
 
 def report_draft(path: str, outcome: DraftRead | DraftRefused) -> DraftReport | DraftNotChecked:

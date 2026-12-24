@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import BinaryIO, Final
 
 from exposure_check.adapters import limits
+from exposure_check.adapters.byte_reader import DiskError
 from exposure_check.adapters.worker import serve
 from exposure_check.core.file_read import FileRead
 from exposure_check.core.file_type import FileType
@@ -73,6 +74,10 @@ def _run_out_of_memory() -> None:
     bytes(2 * GIB)
 
 
+def _fail_as_a_disk_does() -> None:
+    raise DiskError
+
+
 def _print() -> None:
     print(SENTINEL)  # noqa: T201 # a library that prints is what this stands for
     os.write(1, SENTINEL.encode())
@@ -116,6 +121,7 @@ BEHAVIOURS: Final[dict[str, Callable[[], None]]] = {
     "exit with no result": _exit_with_no_result,
     "exit 1": _exit_1,
     "run out of memory": _run_out_of_memory,
+    "fail as a disk does": _fail_as_a_disk_does,
     "print": _print,
     "look for the path": _look_for_the_path,
     "check limits": _check_limits,

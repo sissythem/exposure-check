@@ -1,18 +1,20 @@
 """Print the report, as text for a journalist or as JSON for a script.
 
-Both forms carry the same facts. Text from the draft and file names can come
-from someone hostile, so the text form escapes every character that does not
+Both forms carry the same facts. Text from the draft, from metadata and file names
+can come from someone hostile, so the text form escapes every character that does not
 show: an escape sequence could move the cursor over a finding, and a character
 that reverses text could make a name read as another. JSON is ASCII, which
 escapes them all.
 """
 
 import json
+import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterator
-from typing import Final
+from typing import Final, assert_never
 
+from exposure_check.core.file_read import MetadataKind, Observation, Value, ValueForm
 from exposure_check.core.report import (
     DraftNotChecked,
     DraftReport,
@@ -20,14 +22,17 @@ from exposure_check.core.report import (
     Report,
     ReportedPassage,
 )
+from exposure_check.core.rules import FileFinding, UnknownFields
 from exposure_check.core.wording import (
     DRAFT_READ_IS_ADVISORY,
     NOT_A_CLEARANCE,
     draft_not_checked_text,
     file_not_checked_text,
     file_type_name,
+    metadata_kind_name,
     model_error_text,
     part_not_checked_text,
+    unknown_fields_text,
 )
 
 # Goes up when a field is removed, renamed or changes meaning, not when one is added.
@@ -41,6 +46,10 @@ _UNSEEN_CATEGORIES: Final = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
 _UNSEEN_CHARACTERS: Final = frozenset(
     "\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u3164\uffa0"
 ) | {chr(code) for code in (*range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))}
+
+
+# A name without spaces or commas, such as `dc:creator` or `{http://example.org/}Tag`.
+_PLAIN_NAME: Final = re.compile(r"[A-Za-z0-9_.:/#{}?=&%~+-]+")
 
 
 def visible(text: str) -> str:
@@ -75,8 +84,55 @@ def _file_lines(file: FileReport) -> list[str]:
     kind = "" if file.file_type is None else f" ({file_type_name(file.file_type)})"
     return [
         f"{visible(file.path)}{kind}",
+        *_file_finding_lines(file),
         *(f"  Not checked: {file_not_checked_text(reason)}" for reason in file.not_checked),
+        *_unknown_field_lines(file.unknown_fields),
     ]
+
+
+def _file_finding_lines(file: FileReport) -> Iterator[str]:
+    for finding in file.findings:
+        yield f"  Found: {finding.category.description}"
+        for field in finding.fields:
+            yield f"    {_field_name(field.kind, field.field)}: {_value(field.value)}"
+        if finding.fields_left_out:
+            left_out = _count(finding.fields_left_out, "more field")
+            yield f"    {left_out} not shown ({finding.total_fields:,} in all)"
+    if not file.findings and file.has_result:
+        yield "  Nothing was found in what was checked."
+
+
+def _unknown_field_lines(unknown: UnknownFields | None) -> Iterator[str]:
+    if unknown is None:
+        return
+    names = ", ".join(_field_name(name.kind, name.field) for name in unknown.names)
+    left_out = f", and {unknown.names_left_out:,} more" if unknown.names_left_out else ""
+    yield f"  Not checked: {unknown_fields_text(unknown.total)}: {names}{left_out}."
+
+
+def _field_name(kind: MetadataKind, field: str) -> str:
+    # The names in our table are safe to print. A file can make up any other, so
+    # one that could pass for a sentence of ours is quoted.
+    is_plain = kind is MetadataKind.PREVIEW or _PLAIN_NAME.fullmatch(field) is not None
+    return f"{metadata_kind_name(kind)} {field if is_plain else _quoted(field)}".strip()
+
+
+def _value(value: Value) -> str:
+    match value.form:
+        case ValueForm.TEXT if value.is_cut:
+            shown = f"the first {len(value.shown)} of {value.length:,} characters"
+            text = f"{_quoted(value.shown)} ({shown})"
+        case ValueForm.TEXT:
+            text = _quoted(value.shown)
+        case ValueForm.NUMBERS:
+            text = value.shown
+        case ValueForm.PIXELS:
+            text = value.shown.replace("x", " by ") + " pixels"
+        case ValueForm.BYTES:
+            text = f"{value.length:,} byte{'' if value.length == 1 else 's'} of data, not shown"
+        case _:
+            assert_never(value.form)
+    return text
 
 
 def _draft_lines(draft: DraftReport | DraftNotChecked) -> list[str]:
@@ -145,15 +201,52 @@ def _file_fields(file: FileReport) -> dict[str, object]:
     return {
         "path": file.path,
         "type": file.file_type,
+        **(
+            {"findings": [_file_finding_fields(finding) for finding in file.findings]}
+            if file.has_result
+            else {}
+        ),
         "not_checked": [
-            {"reason": reason, "message": file_not_checked_text(reason)}
-            for reason in file.not_checked
+            *(
+                {"reason": reason, "message": file_not_checked_text(reason)}
+                for reason in file.not_checked
+            ),
+            *_unknown_fields_entry(file.unknown_fields),
         ],
     }
 
 
+def _file_finding_fields(finding: FileFinding) -> dict[str, object]:
+    return {
+        "category": finding.category.key,
+        "description": finding.category.description,
+        "total_fields": finding.total_fields,
+        "fields": [_observation_fields(field) for field in finding.fields],
+    }
+
+
+def _observation_fields(field: Observation) -> dict[str, object]:
+    return {
+        "kind": field.kind,
+        "field": field.field,
+        "form": field.value.form,
+        "value": None if field.value.form is ValueForm.BYTES else field.value.shown,
+        "full_length": field.value.length,
+    }
+
+
+def _unknown_fields_entry(unknown: UnknownFields | None) -> Iterator[dict[str, object]]:
+    if unknown is not None:
+        yield {
+            "reason": "unknown_fields",
+            "message": f"{unknown_fields_text(unknown.total)}.",
+            "total_fields": unknown.total,
+            "fields": [{"kind": name.kind, "field": name.field} for name in unknown.names],
+        }
+
+
 def _draft_fields(draft: DraftReport | DraftNotChecked) -> dict[str, object]:
-    # "findings" is left out when no part of the draft has a result, so a
+    # As for a file, "findings" is left out when no part has a result, so a
     # script that looks for it fails rather than seeing an empty list.
     if isinstance(draft, DraftNotChecked):
         message = draft_not_checked_text(draft.reason)

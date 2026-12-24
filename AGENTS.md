@@ -2,8 +2,8 @@
 
 exposure-check is a local command-line tool that checks the files and the draft a journalist is
 about to publish for details that could expose a source. It is being built piece by piece from the
-plan below; so far the command reads a draft with a local model. It reads each file in a worker
-process only to tell its type, and lists every file as not checked.
+plan below; so far the command reads the metadata of images, and a draft with a local model. It
+reads each file in a worker process, and lists a file of any other type as not checked.
 
 ## The check
 
@@ -42,15 +42,18 @@ the plan lands; until then, review holds them.
   from piece 3; a test of the C2PA settings, from piece 12; review of every dependency change)
 - **The process opens no file for writing and changes no input.** The report goes to standard
   output; DEDA works in a temporary folder that is removed.
-  (`test_a_run_creates_no_file_and_changes_no_input` in `tests/test_cli.py`; the same for a PDF that
-  is parsed, from piece 10; review)
+  (`test_a_run_creates_no_file_and_changes_no_input` in `tests/test_cli.py`, with an image that is
+  parsed; the same for a PDF, from piece 10; review)
 - **No values in logs or error messages.** Logs and errors name the file and the check, never a
   value found, a line of the draft or a library's message, which may quote file content.
-  (`test_an_unexpected_error_exits_2_and_prints_only_its_type` in `tests/test_cli.py`; review)
+  (`test_an_unexpected_error_exits_2_and_prints_only_its_type` in `tests/test_cli.py`;
+  `test_a_worker_that_fails_prints_nothing_even_when_somebody_listens` in
+  `tests/adapters/test_supervisor.py`; review)
 - **A file that could not be checked is never reported as clean.** It is listed as not checked,
   and the exit code carries flag 2. (`tests/test_cli.py`, which goes through every
-  `ReadFailure`, `RefusalReason` and `NotCheckedReason`; `tests/adapters/test_files.py` for files
-  that do not open)
+  `ReadFailure`, `ReadGap`, `RefusalReason` and `NotCheckedReason`; `tests/adapters/test_files.py`
+  for files that do not open; `tests/adapters/test_images.py` for images that are damaged or only
+  partly read)
 - **The model proposes, code decides.** A proposal is kept only if every passage appears in the
   draft exactly, apart from runs of whitespace, and its category is in the core's table. Draft
   findings are shown with our category description and the draft's own text, never the model's
@@ -60,9 +63,11 @@ the plan lands; until then, review holds them.
   opens the file. The draft is plain text and has no parser, so the main process reads it.
   (`tests/adapters/test_supervisor.py`, and
   `test_hostile_files_are_each_not_checked_and_the_next_file_is_still_read` in `tests/test_cli.py`;
-  review that no inspector runs in the main process)
+  an import-linter contract that keeps the parsers out of the main process: name each new parser and
+  inspector in it)
 - **Lookups over outside data fail loudly.** A table from a format's field names or the model's
-  categories to our meanings raises on an unknown key rather than guessing. (tests; review)
+  categories to our meanings raises on an unknown key rather than guessing. The caller may count the
+  key and report it as not checked. (`tests/core/test_rules.py`, `tests/core/test_draft.py`; review)
 - **`exposure_check.core` does no I/O.** It imports no adapter, the command line, httpx, Pillow,
   pikepdf, c2pa, typer, click, or the standard library's `socket`, `ssl`, `http`, `urllib` or
   `subprocess`, and calls no `importlib.import_module`. (import-linter and ruff, from piece 1;

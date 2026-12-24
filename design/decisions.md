@@ -1317,8 +1317,9 @@ category, then each field with its value.
 - _A position_ is shown as decimal degrees, latitude first. When a part is missing or cannot be
   used, the parts are shown as the file gives them.
 - _Times_ are shown as written in the file, with no time zone added.
-- _Binary values_ are shown as text where the format says they are text. Otherwise only their length
-  is shown.
+- _Binary values_ are shown as text where the format says they are text, or where every byte is
+  readable text. Otherwise only their length is shown. A list of more than 20 numbers is shown by its
+  length too.
 - _An empty value_ is no finding: many cameras write a blank owner's name.
 - _A long value_ is cut at 300 characters, and the report says how long it was.
 - _Twenty fields_ are shown for each category, with the total. The same field with the same value is
@@ -1328,7 +1329,9 @@ category, then each field with its value.
 anything. A namespace we do not know is shown by its address.
 
 **The embedded preview** is a finding of its own, with its size when it can be read. The description
-says that it can show the picture as it was before cropping or blurring. Its own metadata is read too.
+says that it can show the picture as it was before cropping or blurring. Its own metadata is read
+too. A smaller copy in a TIFF file, and a picture stored after the first in a JPEG, are found in the
+same way.
 
 ## 2026-12-24: an unknown field is named and not checked
 
@@ -1338,7 +1341,8 @@ still raises on an unknown field, and the caller counts it, as with an unknown d
 
 The same goes for blocks we recognise but do not read, each with its own sentence: camera maker
 notes, IPTC and other Photoshop data, colour profiles, XMP that is split over several JPEG segments,
-and data after the end of the image.
+and data after the end of the image. A segment or chunk we do not recognise is named among the
+unknown fields.
 
 **Why:** any of these can name a person or a device. **Cost:** most photos straight from a camera give
 exit code 3, because of maker notes.
@@ -1371,6 +1375,8 @@ for a link. The walk sees every segment, so it can tell without reading them.
   the first in a JPEG. Past that, the rest is listed as not checked.
 - _Compressed PNG text_ is unpacked to at most 1 MiB for each text and 8 MiB in all. XMP with a
   document type is refused, and with it every entity.
+- _A large block_ is not read: over 4 MiB of XMP (16 MiB in all), or 16 MiB of anything else.
+  Parsing XMP takes several times its size in memory. At most 65,536 tags are read in one image.
 - _Too much metadata_ for the 1 MiB result is cut off in the worker. What fits is reported and the
   rest is listed as not checked, so a flood of fields cannot hide the finding before it.
 
