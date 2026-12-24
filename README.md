@@ -58,8 +58,9 @@ A file can be built to attack the program that reads it. exposure-check reads ea
 draft, in a separate process:
 
 - It is stopped after 60 seconds.
-- On Linux and macOS it may use 2 GiB of memory at most. On Windows there is no memory limit, so a
-  hostile file could fill the computer's memory until the 60 seconds are over.
+- On Linux, and on macOS from version 12, it may use 2 GiB of memory at most. On Windows and older
+  macOS there is no memory limit, so a hostile file could fill the computer's memory until the 60
+  seconds are over.
 
 A file that was stopped is listed as not checked, with the reason, and the next one is read. This
 does not contain a file that takes over the process: such a file could do anything you can do on

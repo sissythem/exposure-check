@@ -30,8 +30,9 @@ def set_limits(*, memory_bytes: int, alarm_seconds: int) -> None:
         _, hard = resource.getrlimit(resource.RLIMIT_AS)
         memory_bytes += lowest_accepted_limit(_accepts_address_space, highest=hard)
     _lower(resource.RLIMIT_AS, memory_bytes)
-    # A process can inherit an ignored alarm.
+    # A process can inherit an alarm that is ignored or blocked.
     signal.signal(signal.SIGALRM, signal.SIG_DFL)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGALRM})
     signal.alarm(alarm_seconds)
 
 

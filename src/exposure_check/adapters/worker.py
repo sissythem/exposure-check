@@ -1,7 +1,7 @@
 """Runs inside the worker process that reads one file.
 
 The main process starts this module with the open file as standard input and a
-pipe as standard output. The worker never learns the file's path. Every file
+pipe as standard output. The worker is not told the file's path. Every file
 starts a new worker, so this module imports as little as it can.
 """
 

@@ -1,8 +1,13 @@
+import inspect
 import os
+import signal
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Callable, Generator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -10,7 +15,7 @@ from exposure_check.adapters.limits import SEARCH_PRECISION, lowest_accepted_lim
 from exposure_check.adapters.supervisor import read_file
 from exposure_check.core.file_read import MAX_RESULT_BYTES, FileRead
 from exposure_check.core.file_type import FileType
-from exposure_check.core.report import ReadFailure
+from exposure_check.core.report import READ_TIMEOUT_SECONDS, ReadFailure
 
 FAKE_WORKER = (sys.executable, "-I", "-B", str(Path(__file__).with_name("fake_worker.py")))
 SENTINEL = "Zebedee Quorn"
@@ -41,6 +46,69 @@ def _read_with_code(path: Path, code: str) -> object:
     path.touch()
     with path.open("rb") as file:
         return read_file(file, command=(sys.executable, "-I", "-c", code), timeout=GENEROUS)
+
+
+class Alive:
+    """A pipe that worker processes hold open, so its end shows that all of them are gone."""
+
+    def __init__(self, path: Path) -> None:
+        os.mkfifo(path)
+        # Read without blocking until a writer is there, so opened before the worker starts.
+        self._descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        self.hold = f"""
+import os, signal, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+os.write(os.open({str(path)!r}, os.O_WRONLY), b"started")
+"""
+
+    def wait_until_all_are_gone(self) -> None:
+        os.set_blocking(self._descriptor, True)
+        assert os.read(self._descriptor, 100) == b"started"
+        assert os.read(self._descriptor, 100) == b""
+
+    def close(self) -> None:
+        os.close(self._descriptor)
+
+
+@pytest.fixture
+def alive(tmp_path: Path) -> Generator[Alive]:
+    pipe = Alive(tmp_path / "alive")
+    yield pipe
+    pipe.close()
+
+
+@pytest.fixture
+def default_ctrl_c() -> Generator[None]:
+    """Makes SIGINT raise KeyboardInterrupt, even in a test run that ignores it."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)
+
+
+@pytest.fixture
+def workers(monkeypatch: pytest.MonkeyPatch) -> list[subprocess.Popen[bytes]]:
+    """Every worker that was started."""
+    started: list[subprocess.Popen[bytes]] = []
+    _after_start(monkeypatch, started.append)
+    return started
+
+
+def _after_start(
+    monkeypatch: pytest.MonkeyPatch, act: Callable[[subprocess.Popen[bytes]], object]
+) -> None:
+    """Do `act` once a worker runs, but before the code that started it knows of it."""
+    start: type[subprocess.Popen[bytes]] = subprocess.Popen
+
+    def start_and_act(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
+        worker = start(*args, **kwargs)
+        act(worker)
+        return worker
+
+    monkeypatch.setattr(subprocess, "Popen", start_and_act)
+
+
+def _press_ctrl_c(*_: object) -> None:
+    signal.raise_signal(signal.SIGINT)
 
 
 @pytest.mark.parametrize(
@@ -82,11 +150,22 @@ def test_a_worker_that_closed_its_output_and_hangs_is_timed_out(path: Path) -> N
 
 
 def test_a_worker_nobody_stops_is_ended_by_its_alarm_and_counts_as_timed_out(path: Path) -> None:
+    # The alarm must also work when the worker inherits it ignored and blocked.
+    code = f"""
+import os, signal
+signal.signal(signal.SIGALRM, signal.SIG_IGN)
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGALRM])
+os.execv({sys.executable!r}, {[*FAKE_WORKER, "--short-alarm"]!r})
+"""
     started = time.monotonic()
 
-    assert _read(path, "", "--short-alarm") is ReadFailure.TIMED_OUT
+    assert _read_with_code(path, code) is ReadFailure.TIMED_OUT
     # Ended by itself, long before it would have been stopped.
     assert time.monotonic() - started < GENEROUS
+
+
+def test_a_worker_gets_the_time_the_report_names() -> None:
+    assert inspect.signature(read_file).parameters["timeout"].default == READ_TIMEOUT_SECONDS
 
 
 @pytest.mark.parametrize("behaviour", ["raise", "abort", "exit 1"])
@@ -101,6 +180,18 @@ def test_a_worker_that_needs_too_much_memory_says_so(path: Path) -> None:
 def test_a_worker_is_limited_before_it_reads_the_file(path: Path) -> None:
     # It may reserve 1 GiB but not much over 2, and leaves no core dump.
     assert _read(path, "check limits") == FOUND_PDF
+
+
+def test_a_worker_whose_limits_are_refused_stops_before_it_reads(path: Path) -> None:
+    path.write_text("print", encoding="utf-8")
+
+    with path.open("rb") as file:
+        outcome = read_file(file, command=(*FAKE_WORKER, "--limits-refused"), timeout=GENEROUS)
+        # The worker shares its place in the file with this open file.
+        read_up_to = os.lseek(file.fileno(), 0, os.SEEK_CUR)
+
+    assert outcome is ReadFailure.CRASHED
+    assert read_up_to == 0
 
 
 def test_a_limit_that_is_lower_already_does_not_stop_a_worker(path: Path) -> None:
@@ -152,7 +243,7 @@ def test_a_worker_that_fails_prints_nothing_even_when_somebody_listens() -> None
         pytest.param('{"type": ["pdf"]}', id="a type that is no string"),
         pytest.param('{"type": "pdf"} {}', id="two results"),
         pytest.param("[" * 100_000, id="deep nesting"),
-        pytest.param('{"type": "\\udcff"}', id="not UTF-8"),
+        pytest.param('{"type": "\udcff"}', id="not UTF-8"),
         pytest.param('{"type": "pdf"}' + " " * MAX_RESULT_BYTES, id="over the cap"),
     ],
 )
@@ -175,27 +266,108 @@ def test_a_good_result_from_a_worker_that_then_failed_is_dropped(path: Path) -> 
     assert _read_with_code(path, code) is ReadFailure.CRASHED
 
 
-def test_output_without_end_is_stopped_and_no_process_is_left(path: Path, tmp_path: Path) -> None:
-    alive = tmp_path / "alive"
-    os.mkfifo(alive)
-    # Read without blocking until a writer is there, so opened before the worker starts.
-    descriptor = os.open(alive, os.O_RDONLY | os.O_NONBLOCK)
-    code = f"""
-import os, time
-os.write(os.open({str(alive)!r}, os.O_WRONLY), b"started")
+def test_an_ignored_sigchld_does_not_turn_a_failed_worker_into_a_good_one(path: Path) -> None:
+    code = """import sys; print('{"type": "pdf"}'); sys.exit(1)"""
+    before = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+
+    try:
+        outcome = _read_with_code(path, code)
+    finally:
+        signal.signal(signal.SIGCHLD, before)
+
+    assert outcome is ReadFailure.CRASHED
+
+
+def test_output_without_end_is_stopped_and_no_process_is_left(path: Path, alive: Alive) -> None:
+    code = f"""{alive.hold}
 if os.fork() == 0:
     time.sleep(60)
 while True:
     os.write(1, b"x" * 65536)
 """
 
-    outcome = _read_with_code(path, code)
+    assert _read_with_code(path, code) is ReadFailure.UNUSABLE_RESULT
+    alive.wait_until_all_are_gone()
 
-    assert outcome is ReadFailure.UNUSABLE_RESULT
-    # The pipe ends once the worker and its child, which both hold it, are gone.
-    os.set_blocking(descriptor, True)
-    with os.fdopen(descriptor, "rb") as pipe:
-        assert pipe.read() == b"started"
+
+def test_a_child_left_by_a_worker_that_ended_well_is_stopped_too(path: Path, alive: Alive) -> None:
+    code = f"""{alive.hold}
+if os.fork() == 0:
+    os.close(1)
+    time.sleep(60)
+print('{{"type": "pdf"}}')
+"""
+
+    assert _read_with_code(path, code) == FOUND_PDF
+    alive.wait_until_all_are_gone()
+
+
+def test_a_worker_has_a_session_of_its_own(path: Path) -> None:
+    code = """import os; os.getsid(0) == os.getpid() and print('{"type": "pdf"}')"""
+
+    assert _read_with_code(path, code) == FOUND_PDF
+
+
+@pytest.mark.usefixtures("default_ctrl_c")
+def test_ctrl_c_while_a_worker_starts_still_stops_it(
+    path: Path, workers: list[subprocess.Popen[bytes]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _after_start(monkeypatch, _press_ctrl_c)
+
+    with pytest.raises(KeyboardInterrupt):
+        _read(path, "hang")
+
+    (worker,) = workers
+    assert worker.poll() == -signal.SIGKILL
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+
+
+@pytest.mark.parametrize("is_second", [False, True], ids=["the first", "the second"])
+@pytest.mark.usefixtures("default_ctrl_c")
+def test_ctrl_c_while_a_worker_is_being_stopped_does_not_save_it(
+    path: Path,
+    workers: list[subprocess.Popen[bytes]],
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    is_second: bool,
+) -> None:
+    kill = os.killpg
+
+    def press_ctrl_c_and_kill(group: int, signum: int) -> None:
+        _press_ctrl_c()
+        kill(group, signum)
+
+    if is_second:
+        _after_start(monkeypatch, _press_ctrl_c)
+    monkeypatch.setattr(os, "killpg", press_ctrl_c_and_kill)
+
+    with pytest.raises(KeyboardInterrupt):
+        _read(path, "hang", timeout=SHORT)
+
+    (worker,) = workers
+    assert worker.poll() == -signal.SIGKILL
+
+
+@pytest.mark.usefixtures("default_ctrl_c")
+def test_an_ignored_ctrl_c_stays_ignored(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    _after_start(monkeypatch, _press_ctrl_c)
+
+    assert _read(path, "print") == FOUND_PDF
+    assert signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+
+
+def test_a_worker_whose_result_no_thread_can_read_is_stopped(
+    path: Path, workers: list[subprocess.Popen[bytes]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(_: threading.Thread) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+
+    assert _read(path, "hang") is ReadFailure.NOT_STARTED
+    (worker,) = workers
+    assert worker.poll() == -signal.SIGKILL
 
 
 def test_a_worker_that_cannot_be_started_says_so(path: Path, tmp_path: Path) -> None:

@@ -13,8 +13,9 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Sequence
-from contextlib import suppress
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager, suppress
+from types import FrameType
 from typing import IO, BinaryIO, Final
 
 from exposure_check.adapters.worker import OUT_OF_MEMORY_EXIT_CODE
@@ -40,29 +41,100 @@ def read_file(
 ) -> FileRead | ReadFailure:
     """What a worker process learned from an open file, or why there is no result."""
     deadline = time.monotonic() + timeout
+    _keep_exit_codes()
+    with _holding_ctrl_c() as ctrl_c:
+        try:
+            worker = _start(file, command)
+        except OSError:
+            return ReadFailure.NOT_STARTED
+        try:
+            with ctrl_c.allowed():
+                return _result_of(worker, deadline)
+        finally:
+            _stop(worker)
+
+
+class _CtrlC:
+    """A handler that keeps Ctrl-C for later, except inside `allowed`.
+
+    A KeyboardInterrupt while a worker is being started or stopped would leave
+    it running. Blocking the signal instead would block it in the worker too.
+    """
+
+    def __init__(self, previous: Callable[[int, FrameType | None], object]) -> None:
+        self._previous = previous
+        self._is_allowed = False
+        self._is_waiting = False
+
+    def handle(self, signum: int, frame: FrameType | None) -> None:
+        if not self._is_allowed:
+            self._is_waiting = True
+            return
+        # Before the previous handler raises, so that no second Ctrl-C can
+        # interrupt the clean-up that follows.
+        self._is_allowed = False
+        self._previous(signum, frame)
+        self._is_allowed = True
+
+    @contextmanager
+    def allowed(self) -> Generator[None]:
+        try:
+            self.release()
+            yield
+        finally:
+            self._is_allowed = False
+
+    def release(self) -> None:
+        """Let Ctrl-C through again, starting with one that is waiting."""
+        self._is_allowed = True
+        if self._is_waiting:
+            self._is_waiting = False
+            self.handle(signal.SIGINT, None)
+
+
+@contextmanager
+def _holding_ctrl_c() -> Generator[_CtrlC]:
+    previous = signal.getsignal(signal.SIGINT)
+    ctrl_c = _CtrlC(previous if callable(previous) else signal.default_int_handler)
+    # An ignored Ctrl-C stays ignored. Only the main thread gets one, or may set a handler.
+    if not callable(previous) or threading.current_thread() is not threading.main_thread():
+        yield ctrl_c
+        return
+    signal.signal(signal.SIGINT, ctrl_c.handle)
     try:
-        worker = subprocess.Popen(  # noqa: S603 # our own command, which holds no input
-            command,
-            stdin=file,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            bufsize=0,
-            # No terminal to print on, and a process group to kill. Windows ignores it.
-            start_new_session=True,
-        )
-    except OSError:
-        return ReadFailure.NOT_STARTED
-    try:
-        return _result_of(worker, deadline)
+        yield ctrl_c
     finally:
-        # Here for Ctrl-C too.
-        _stop(worker)
+        signal.signal(signal.SIGINT, previous)
+        ctrl_c.release()
+
+
+def _keep_exit_codes() -> None:
+    # A process started with SIGCHLD ignored never learns how its children
+    # ended, and Popen then reports 0 for a worker that failed.
+    if sys.platform != "win32" and signal.getsignal(signal.SIGCHLD) is signal.SIG_IGN:
+        signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+
+
+def _start(file: BinaryIO, command: Sequence[str]) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(  # noqa: S603 # our own command, which holds no input
+        command,
+        stdin=file,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        bufsize=0,
+        # No terminal to print on, and a process group to kill. Windows ignores it.
+        start_new_session=True,
+    )
 
 
 def _result_of(worker: subprocess.Popen[bytes], deadline: float) -> FileRead | ReadFailure:
     received = bytearray()
     reader = threading.Thread(target=_receive, args=(worker.stdout, received), daemon=True)
-    reader.start()
+    try:
+        reader.start()
+    except RuntimeError:
+        # The system allows no more threads.
+        return ReadFailure.NOT_STARTED
     reader.join(_seconds_until(deadline))
     if reader.is_alive():
         return ReadFailure.TIMED_OUT
@@ -72,11 +144,12 @@ def _result_of(worker: subprocess.Popen[bytes], deadline: float) -> FileRead | R
         exit_code = worker.wait(_seconds_until(deadline))
     except subprocess.TimeoutExpired:
         return ReadFailure.TIMED_OUT
-    failure = _failure_for(exit_code)
-    if failure is not None:
-        return failure
+    return _failure_for(exit_code) or _parsed(bytes(received))
+
+
+def _parsed(raw: bytes) -> FileRead | ReadFailure:
     try:
-        return parse_result(bytes(received))
+        return parse_result(raw)
     except ResultFormatError:
         return ReadFailure.UNUSABLE_RESULT
 

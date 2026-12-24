@@ -476,9 +476,11 @@ def test_a_module_in_the_current_folder_is_not_run(
 
 # The command with the fake worker, whose own arguments come last, after a "|".
 WITH_FAKE_WORKER = """
-import functools, sys
+import functools, signal, sys
 from exposure_check.adapters import supervisor
 from exposure_check.cli import app
+# A test run in the background can inherit an ignored Ctrl-C.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 command = (sys.executable, "-I", "-B", *sys.argv.pop().split("|"))
 supervisor.read_file = functools.partial(supervisor.read_file, command=command)
 app()

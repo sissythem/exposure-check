@@ -114,14 +114,15 @@ become a leak or a way in:
   file the journalist redirects it to.
 - **Hostile files.** Someone who expects a journalist to check a file could craft it to attack a
   parser (Pillow, qpdf, the C2PA library). Links, pipes and other non-regular files are refused.
-  Each file but the draft, which is plain text, is read in its own worker process, which is
-  stopped after 60 seconds. On Linux and macOS the worker may also use 2 GiB of memory at most (on
-  macOS, on top of what a new process reserves), leaves no core dump of its own, and is killed
-  together with the processes it started. Windows has none of these three: only the timeout
-  protects the computer there. All this limits the damage from a file that hangs, crashes or
-  exhausts memory. It is not a sandbox against an exploit in native code: code that takes over a
-  worker can do whatever the user can. Running the tool inside a disposable container is the
-  stronger option, and a later step.
+  Each file but the draft, which is plain text, is read in its own worker process, which is stopped
+  after 60 seconds. On Linux and macOS the worker also leaves no core dump of its own, is killed
+  together with the processes it started, and may use 2 GiB of memory at most. That limit is for
+  each process, so a worker that starts others can use more in all. On macOS it comes on top of
+  what a new process reserves, and holds from macOS 12 on. Windows has none of these three: only
+  the timeout protects the computer there. All this limits the damage from a file that hangs,
+  crashes or exhausts memory. It is not a sandbox against an exploit in native code: code that
+  takes over a worker can do whatever the user can. Running the tool inside a disposable container
+  is the stronger option, and a later step.
 - **No values in logs or errors.** Logs and errors name the file and the check, never the value
   or a library's message, which may quote file content.
 - **Few dependencies, locked by hash**, because each one runs with access to these files. Model
@@ -137,7 +138,7 @@ flowchart LR
   D --> I2[Office inspector: zipfile and defusedxml]
   D --> I3[PDF inspector: pikepdf]
   D --> I4[C2PA inspector: c2pa-python, offline]
-  D --> I5[Printer dots: DEDA, separate process]
+  CLI --> I5[Printer dots: DEDA, its own program]
   CLI --> DR[Draft reader]
   DR --> M[Local model server: Ollama on loopback]
   I1 & I2 & I3 & I4 & I5 --> O[Observations]
@@ -147,10 +148,10 @@ flowchart LR
   C --> R[Report and exit code]
 ```
 
-- **The worker process** gets a file that the main process has already opened, and never its path.
-  It returns its result as JSON, which the core parses strictly, because a hostile file may have
-  taken the worker over. A worker that hangs, crashes, runs out of memory or gives an unusable
-  result leaves its file not checked, with the reason, and the next file is read.
+- **The worker process** gets an open file: the main process opens it and does not tell the worker
+  its path. The worker returns its result as JSON, which the core parses strictly, because a
+  hostile file may have taken the worker over. A worker that hangs, crashes, runs out of memory or
+  gives an unusable result leaves its file not checked, with the reason, and the next file is read.
 - **Inspectors** read one kind of file and return observations: plain facts such as "XMP field
   `dc:creator` is set" with its value and where it was found. They decide nothing.
 - **The draft reader** splits the draft at paragraphs into chunks that fit the model's context,

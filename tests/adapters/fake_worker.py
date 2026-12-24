@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import BinaryIO, Final
 
+from exposure_check.adapters import limits
 from exposure_check.adapters.worker import serve
 from exposure_check.core.file_read import FileRead
 from exposure_check.core.file_type import FileType
@@ -36,9 +37,10 @@ def _hang_and_ignore_sigterm() -> None:
 
 def _hang_and_say_so() -> None:
     # The pipe stays open for as long as this process, or a child of it, lives.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     os.write(os.open(sys.argv[1], os.O_WRONLY), b"started")
     os.fork()
-    _hang_and_ignore_sigterm()
+    _hang()
 
 
 def _leave_a_child_that_holds_the_pipe() -> None:
@@ -83,8 +85,11 @@ def _look_for_the_path() -> None:
 
 
 def _check_limits() -> None:
-    assert max(resource.getrlimit(resource.RLIMIT_CORE)) <= 1
-    assert resource.getrlimit(resource.RLIMIT_CORE)[0] >= 0
+    # The soft and the hard limit. 1 and not 0, which would still hand Linux a crash to log.
+    assert resource.getrlimit(resource.RLIMIT_CORE) == (1, 1)
+    assert resource.getrlimit(resource.RLIMIT_FSIZE) == (0, 0)
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    assert soft == hard
     # Longer than the main process waits, and not off.
     assert 60 < signal.getitimer(signal.ITIMER_REAL)[0] <= 65
     # Reserved only, never written to, so no memory is used even if the limit is broken.
@@ -128,10 +133,17 @@ def _inspect_until_the_alarm(_: BinaryIO) -> FileRead:
     return FOUND_PDF
 
 
+def _refuse(**_: int) -> None:
+    raise OSError
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--short-alarm"]:
         serve(_inspect_until_the_alarm, alarm_seconds=1)
     elif sys.argv[1:] == ["--little-memory"]:
         serve(_inspect, memory_bytes=GIB // 2)
+    elif sys.argv[1:] == ["--limits-refused"]:
+        limits.set_limits = _refuse
+        serve(_inspect)
     else:
         serve(_inspect)

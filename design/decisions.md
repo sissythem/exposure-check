@@ -1149,11 +1149,11 @@ split.
 
 ## 2026-12-24: a worker is a fresh Python process that is handed the open file
 
-**Chosen:** the main process starts one worker for each file, as
-`python -I -B -m exposure_check.adapters.worker` through `subprocess.Popen`. It opens the file
-itself, with the checks in "how a file is opened", and passes the open file as the worker's standard
-input. The worker reads all of it, the first bytes included, and writes its result to a pipe. It
-never learns the path.
+**Chosen:** the main process starts one worker for each file, as `python -I -B -m
+exposure_check.adapters.worker` through `subprocess.Popen`. It opens the file itself, with the
+checks in "how a file is opened", and passes the open file as the worker's standard input. The
+worker reads all of it, the first bytes included, and writes its result to a pipe. It is not told
+the path.
 
 **Why a subprocess:** it works the same way on Linux, macOS and Windows, and a hung worker can be
 killed.
@@ -1162,39 +1162,47 @@ killed.
 
 - _The open file, not the path._ Opening the path again in the worker would let someone swap the
   file after it was checked. The path would also show in the list of processes.
-- _`-I`, isolated mode._ `python -m` otherwise looks for modules in the current folder first. A
-  file named `json.py` beside the story's files would then run as code; we tried it, and it did.
-- _Its own session._ The worker has no terminal, so a crash message cannot be printed there. Its
-  standard error goes nowhere. On Linux and macOS the main process kills the whole process group, so
-  processes the worker started die too.
-- _An alarm inside the worker_, on Linux and macOS, ends it five seconds after the timeout. It is for
-  a main process that was itself killed and can no longer stop the worker.
-- _No core dump._ A dump holds the file's contents. The limit is 1 byte, not 0: on Linux a limit of 0
-  still hands a crash to systemd-coredump, which logs it, while 1 stops the dump altogether.
-- _No file written._ On Linux and macOS the worker's file size limit is 0. Pipes leave nothing
-  behind.
+- _`-I`, isolated mode._ `python -m` otherwise looks for modules in the current folder first. A file
+  named `json.py` beside the story's files would then run as code; we tried it, and it did.
+- _Its own session_, on Linux and macOS. The worker has no terminal, so a crash message cannot be
+  printed there. On every system its standard error goes nowhere. On Linux and macOS the main
+  process kills the whole process group, so processes the worker started die too.
+- _An alarm inside the worker_, on Linux and macOS, ends it five seconds after the timeout. It is
+  for a main process that was itself killed and can no longer stop the worker.
+- _No core dump._ A dump holds the file's contents. The limit is 1 byte, not 0: on Linux a limit of
+  0 still hands a crash to systemd-coredump, which logs it, while 1 stops the dump altogether.
+- _No file written._ On Linux and macOS the worker's file size limit is 0, so it can create an empty
+  file but put nothing in one. Pipes leave nothing behind.
 
-**When it goes wrong:** a worker that hangs, crashes, runs out of memory, gives an unusable result or
-cannot be started marks its file as not checked, each with its own reason, and the run goes on. No
-exit code of a worker becomes the command's. Ctrl-C kills the current worker and exits 130.
+**When it goes wrong:** a worker that hangs, crashes, runs out of memory, gives an unusable result
+or cannot be started marks its file as not checked, each with its own reason, and the run goes on.
+No exit code of a worker becomes the command's. Ctrl-C kills the current worker and exits 130. It is
+held back for the moment the worker is being started or killed, so that it cannot leave one running.
 
 **Alternatives:**
 
 - _`ProcessPoolExecutor`:_ a worker that dies breaks the pool for the files still waiting. A running
   task cannot be cancelled, and results are unpickled in the main process, so a compromised parser
-  could run code there. On Linux, Python 3.14 starts its processes through a server on a Unix socket,
-  which the tests block.
+  could run code there. On Linux, Python 3.14 starts its processes through a server on a Unix
+  socket, which the tests block.
 - _`multiprocessing.Process`:_ it can be killed, but its own pipes and queues unpickle too. It has
   the same socket server on Linux, and starts processes differently on macOS and Windows.
 
 **The sockets rule stays as it is.** Popen uses pipes, so no test needs a socket. pytest-socket does
 not reach into a worker, which is the limit "no network in tests" already names.
 
+**Rules out:**
+
+- _`pip install --user`._ Isolated mode ignores that folder, so no worker would start. The README
+  installs with uv.
+- _DEDA inside a worker (piece 13)._ It writes to a temporary folder, and a program the worker
+  starts inherits the file size limit. The main process will start DEDA itself.
+
 **Limits:** this contains a file that hangs, crashes or fills memory. It is not a sandbox. Code that
-takes over a worker has the user's own rights: it can read other files, connect to the network, and
-start a process in another session that outlives the kill. On Windows only the worker itself is
-killed. A crash on macOS may still leave the system's own crash report. Opening a file on a network
-drive that has stopped answering can block the main process.
+takes over a worker has the user's own rights: it can read other files, connect to the network, look
+up the path of the file it was given, and start a process in another session that outlives the kill.
+On Windows only the worker itself is killed. A crash on macOS may still leave the system's own crash
+report. Opening a file on a network drive that has stopped answering can block the main process.
 
 ## 2026-12-24: a worker gets 60 seconds and 2 GiB, one file at a time
 
@@ -1208,21 +1216,22 @@ a file that hangs.
 **Why 2 GiB:** metadata needs far less, but the limit counts address space, which libraries reserve
 well beyond what they use. A laptop with 8 GB can spare it.
 
-**Why one at a time:** the workers together never hold more than one limit, and the draft's model
-starts only when they are done. Starting a worker takes about a tenth of a second or less, so a
-story's files are read quickly enough.
+**Why one at a time:** two workers never add up, and the draft's model starts only when they are
+done. Starting a worker takes about a tenth of a second or less, so a story's files are read quickly
+enough.
 
 **On each system:**
 
-- _Linux:_ `RLIMIT_AS` is set to 2 GiB. An allocation past it fails. Python code then reports that it
-  ran out of memory; native code may crash instead, and the report says that.
+- _Linux:_ `RLIMIT_AS` is set to 2 GiB. An allocation past it fails. Python code then reports that
+  it ran out of memory; native code may crash instead, and the report says that.
 - _macOS:_ `RLIMIT_AS` is refused when it is below what the process has already reserved, and a new
   process on Apple silicon has reserved about 390 GB. The kernel's source shows that a larger limit
-  is enforced. So the worker finds the lowest limit the kernel accepts and adds 2 GiB. A macOS job in
-  CI tests this, because it cannot be tested on Linux.
+  is enforced from macOS 12 on. So the worker finds the lowest limit the kernel accepts and adds 2
+  GiB. A macOS job in CI tests this, because it cannot be tested on Linux.
 - _Windows:_ Python has no `resource` module there, so only the timeout protects the machine.
 
-A worker that cannot set its limits on Linux or macOS stops before it reads the file.
+The limit is for each process, so a worker that was taken over can start others and use more. A
+worker that cannot set its limits on Linux or macOS stops before it reads the file.
 
 **The report does not mention a missing memory limit.** It does not change whether a file was
 checked. The README and the overview say it.
