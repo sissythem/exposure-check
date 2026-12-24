@@ -1,30 +1,25 @@
 import os
-import signal
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from exposure_check.adapters.files import read_draft_text, read_head
+from exposure_check.adapters.files import open_regular, read_draft_text
 from exposure_check.core.report import MAX_DRAFT_BYTES, DraftGap, OpenFailure
 
 type Read = Callable[[Path], str | bytes]
 
-READERS = pytest.mark.parametrize("read", [read_head, read_draft_text])
+
+def _open_and_read(path: Path) -> bytes | OpenFailure:
+    """Read a file as a worker would, through the open file the command hands it."""
+    opened = open_regular(path)
+    if isinstance(opened, OpenFailure):
+        return opened
+    with opened:
+        return opened.read()
 
 
-@pytest.fixture
-def time_limit() -> Generator[None]:
-    """Interrupts the test after two seconds, so a call that blocks fails and does not hang."""
-
-    def stop(*_: object) -> None:
-        pytest.fail("The call blocked.")
-
-    before = signal.signal(signal.SIGALRM, stop)
-    signal.setitimer(signal.ITIMER_REAL, 2)
-    yield
-    signal.setitimer(signal.ITIMER_REAL, 0)
-    signal.signal(signal.SIGALRM, before)
+READERS = pytest.mark.parametrize("read", [_open_and_read, read_draft_text])
 
 
 @pytest.fixture
@@ -32,6 +27,12 @@ def draft(tmp_path: Path) -> Path:
     path = tmp_path / "draft.md"
     path.write_text("The leak was logged at night.", encoding="utf-8")
     return path
+
+
+def test_a_file_is_opened_at_its_start_and_read_as_it_is(draft: Path) -> None:
+    draft.write_bytes(b"%PDF-1.7\r\n\x00")
+
+    assert _open_and_read(draft) == b"%PDF-1.7\r\n\x00"
 
 
 @READERS

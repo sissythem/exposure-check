@@ -1,9 +1,11 @@
-"""Open the files and the draft, and read no more of them than is needed.
+"""Open the files and the draft safely, and read the draft.
 
 A path is looked at without following a link, opened without blocking, and
 looked at again once open. A link could point at a file other than the one
 about to be published, a pipe can block for ever, and a device can be read for
 ever. No error message from the system is kept.
+
+A file is only opened here. A worker process reads it.
 """
 
 import os
@@ -12,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import BinaryIO, Final
 
-from exposure_check.core.file_type import HEAD_LENGTH, looks_like_plain_text
+from exposure_check.core.file_type import looks_like_plain_text
 from exposure_check.core.report import MAX_DRAFT_BYTES, DraftGap, OpenFailure
 
 if sys.platform == "win32":
@@ -23,24 +25,20 @@ else:
     _OPEN_FLAGS: Final = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
 
-def read_head(path: Path) -> bytes | OpenFailure:
-    """The first bytes of the file, enough to tell its type, or why it did not open."""
+def open_regular(path: Path) -> BinaryIO | OpenFailure:
+    """The file, open for reading at its start, or why it was not opened."""
     try:
-        opened = _open_regular(path)
-        if isinstance(opened, OpenFailure):
-            return opened
-        with opened:
-            return opened.read(HEAD_LENGTH)
+        return _open_checked(path)
     except OSError as error:
         return _failure_for(error)
 
 
 def read_draft_text(path: Path) -> str | OpenFailure | DraftGap:
     """The draft as text with `\\n` line endings and no byte order mark, or why not."""
+    opened = open_regular(path)
+    if isinstance(opened, OpenFailure):
+        return opened
     try:
-        opened = _open_regular(path)
-        if isinstance(opened, OpenFailure):
-            return opened
         with opened:
             # One byte past the cap tells a draft that is too large from one that just fits.
             raw = opened.read(MAX_DRAFT_BYTES + 1)
@@ -59,7 +57,7 @@ def read_draft_text(path: Path) -> str | OpenFailure | DraftGap:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _open_regular(path: Path) -> BinaryIO | OpenFailure:
+def _open_checked(path: Path) -> BinaryIO | OpenFailure:
     before = path.lstat()
     refusal = _refusal_for(before.st_mode)
     if refusal is not None:

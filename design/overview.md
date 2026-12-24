@@ -113,10 +113,15 @@ become a leak or a way in:
   text) because the journalist needs them to decide. It stays in terminal scrollback, and in any
   file the journalist redirects it to.
 - **Hostile files.** Someone who expects a journalist to check a file could craft it to attack a
-  parser (Pillow, qpdf, the C2PA library). Each file is read in a worker process with a time
-  and memory limit, and links, pipes and other non-regular files are refused. That limits damage
-  from a file that hangs or exhausts memory; it is not a sandbox against an exploit in native
-  code. Running the tool inside a disposable container is the stronger option, and a later step.
+  parser (Pillow, qpdf, the C2PA library). Links, pipes and other non-regular files are refused.
+  Each file but the draft, which is plain text, is read in its own worker process, which is
+  stopped after 60 seconds. On Linux and macOS the worker may also use 2 GiB of memory at most (on
+  macOS, on top of what a new process reserves), leaves no core dump of its own, and is killed
+  together with the processes it started. Windows has none of these three: only the timeout
+  protects the computer there. All this limits the damage from a file that hangs, crashes or
+  exhausts memory. It is not a sandbox against an exploit in native code: code that takes over a
+  worker can do whatever the user can. Running the tool inside a disposable container is the
+  stronger option, and a later step.
 - **No values in logs or errors.** Logs and errors name the file and the check, never the value
   or a library's message, which may quote file content.
 - **Few dependencies, locked by hash**, because each one runs with access to these files. Model
@@ -126,7 +131,8 @@ become a leak or a way in:
 
 ```mermaid
 flowchart LR
-  CLI[Command line] --> D[Detect file type by content]
+  CLI[Command line] --> W[Worker process per file]
+  W --> D[Detect file type by content]
   D --> I1[Image inspector: Pillow]
   D --> I2[Office inspector: zipfile and defusedxml]
   D --> I3[PDF inspector: pikepdf]
@@ -141,6 +147,10 @@ flowchart LR
   C --> R[Report and exit code]
 ```
 
+- **The worker process** gets a file that the main process has already opened, and never its path.
+  It returns its result as JSON, which the core parses strictly, because a hostile file may have
+  taken the worker over. A worker that hangs, crashes, runs out of memory or gives an unusable
+  result leaves its file not checked, with the reason, and the next file is read.
 - **Inspectors** read one kind of file and return observations: plain facts such as "XMP field
   `dc:creator` is set" with its value and where it was found. They decide nothing.
 - **The draft reader** splits the draft at paragraphs into chunks that fit the model's context,
@@ -228,9 +238,10 @@ prints the report as text or JSON (piece 5, `core/report.py` and `render.py`). B
 adapter (piece 3, `adapters/ollama.py`) splits the draft into chunks and sends each to the model,
 and the core checks what the model proposes against the draft (piece 2, `core/draft.py`).
 
-No file is checked yet. The command opens each one safely (`adapters/files.py`), names its type from
-its first bytes and lists it as not checked; the inspectors and worker processes come in later
-pieces.
+No file is checked yet. The command opens each one safely (`adapters/files.py`) and hands it to a
+worker process with limits (piece 6, `adapters/supervisor.py` and `adapters/worker.py`). The worker
+tells the file's type from its first bytes, and the report lists the file as not checked. The
+inspectors, which will run in the same worker, come in later pieces.
 
 `dev eval-draft` (piece 4) scores the draft read on the invented drafts in `evals/` against gates
 set before any held-back run. None of the four small models tried passes: the best finds 68% of the

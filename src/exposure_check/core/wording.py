@@ -12,11 +12,14 @@ from exposure_check.core.draft_read import NotCheckedReason, RefusalReason
 from exposure_check.core.file_type import FileType
 from exposure_check.core.report import (
     MAX_DRAFT_BYTES,
+    MAX_READ_MEMORY_BYTES,
+    READ_TIMEOUT_SECONDS,
     DraftGap,
     DraftNotCheckedReason,
     FileGap,
     FileNotCheckedReason,
     OpenFailure,
+    ReadFailure,
 )
 
 NOT_A_CLEARANCE: Final = (
@@ -51,6 +54,8 @@ def file_not_checked_text(reason: FileNotCheckedReason) -> str:
     match reason:
         case OpenFailure():
             return _open_failure_text(reason)
+        case ReadFailure():
+            return _read_failure_text(reason)
         case FileGap.UNKNOWN_TYPE:
             return "the start of the file does not match any type this tool knows."
         case FileGap.TYPE_NOT_SUPPORTED:
@@ -105,6 +110,26 @@ def _open_failure_text(reason: OpenFailure) -> str:
             text = "the file was replaced by another while it was being opened."
         case OpenFailure.UNREADABLE:
             text = "the file could not be read. Check its permissions."
+        case _:
+            assert_never(reason)
+    return text
+
+
+def _read_failure_text(reason: ReadFailure) -> str:
+    match reason:
+        case ReadFailure.TIMED_OUT:
+            text = f"reading it took more than {READ_TIMEOUT_SECONDS} seconds, so it was stopped."
+        case ReadFailure.OUT_OF_MEMORY:
+            text = (
+                f"reading it needed more than the {MAX_READ_MEMORY_BYTES // 1024**3} GiB of memory"
+                " allowed, so it was stopped."
+            )
+        case ReadFailure.CRASHED:
+            text = "the separate process reading it stopped unexpectedly."
+        case ReadFailure.UNUSABLE_RESULT:
+            text = "the separate process reading it gave a result that could not be used."
+        case ReadFailure.NOT_STARTED:
+            text = "the separate process that reads it could not be started."
         case _:
             assert_never(reason)
     return text

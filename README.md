@@ -52,6 +52,19 @@ output only, and it holds passages of your draft, so take care where you redirec
 Ctrl-C and other signals that stop the run give codes above 3; Ctrl-C gives 130. A script should
 compare the whole code, and treat any code other than 0 to 3 as a run that broke.
 
+### Files made to cause harm
+
+A file can be built to attack the program that reads it. exposure-check reads each file, except the
+draft, in a separate process:
+
+- It is stopped after 60 seconds.
+- On Linux and macOS it may use 2 GiB of memory at most. On Windows there is no memory limit, so a
+  hostile file could fill the computer's memory until the 60 seconds are over.
+
+A file that was stopped is listed as not checked, with the reason, and the next one is read. This
+does not contain a file that takes over the process: such a file could do anything you can do on
+your computer.
+
 ### Keep the draft on your machine
 
 exposure-check sends the draft only to Ollama on 127.0.0.1, and refuses a model that Ollama says
@@ -73,7 +86,7 @@ Ollama's cloud features: put this in `~/.ollama/server.json` and restart Ollama.
 | `src/exposure_check/cli.py`    | The `exposure-check` command                                 |
 | `src/exposure_check/render.py` | The report as text and as JSON                               |
 | `src/exposure_check/core/`     | Decisions over plain data, with no I/O                       |
-| `src/exposure_check/adapters/` | Code that opens files and talks to the model in Ollama       |
+| `src/exposure_check/adapters/` | Opens files, reads each in its own process, talks to Ollama  |
 | `src/exposure_check/prompts/`  | The prompt for the draft read, shipped with the package      |
 | `tests/`                       | pytest tests, with the dev command's tests in `tests/dev/`   |
 | `tools/dev/`                   | The `dev` command for working on the project; not shipped    |
@@ -108,8 +121,9 @@ uv run --locked dev lint-workflows
 
 This lints `.github/` with actionlint and zizmor. It needs Docker, for actionlint.
 
-CI runs both commands on every pull request and on `main`. The `CI success` job fails unless both
-pass. Dependabot proposes updates to the Python dependencies and the pinned actions weekly.
+CI runs both commands on every pull request and on `main`, and `dev check` on both Linux and macOS.
+The `CI success` job fails unless all of them pass. Dependabot proposes updates to the Python
+dependencies and the pinned actions weekly.
 
 ## Licence
 
