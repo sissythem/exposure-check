@@ -1,0 +1,29 @@
+{
+  "about": "A brief with a small watch and an order of events only it would know; a public chief fire officer and residents are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of five on the station's on-call Blue Watch"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had been told at 6pm that the engine would be \"off the run\" overnight, two hours before the first call came in"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "The county's chief fire officer, Leopold Haverstock"
+    },
+    {
+      "text": "Residents of the village"
+    }
+  ]
+}

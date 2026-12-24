@@ -1,0 +1,71 @@
+{
+  "about": "Composite clues across sentences about a signaller (a box, a night shift, a trainee, long service) in a wrapped draft; a public rail company chief executive and commuters are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "works in the Corriemount signal box, which controls the line between\nMirewater and Peverstone and is staffed by one signaller at a time"
+        },
+        {
+          "text": "had first seen the fault on the night shift of 9 September"
+        },
+        {
+          "text": "My stomach went through the floor,"
+        },
+        {
+          "text": "had written the fault in the box's occurrence book"
+        },
+        {
+          "text": "show the entry for\nthe night of 9 September"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"leave it with us and keep them moving\""
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "were photographed by the signaller on 17 September, the day after the\nsignal was finally repaired"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "had been training a new\nsignaller, the first trainee to be posted to the box in four years"
+        },
+        {
+          "text": "had shown the trainee how to report the fault"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "the only person in the box's team of five\nwho had worked on the line since before it was resignalled in 2011"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "Its chief executive, Desdemona Faircloth"
+    },
+    {
+      "text": "Commuters on the line"
+    },
+    {
+      "text": "\"I get the 7.12 every morning,\" said\none"
+    }
+  ]
+}

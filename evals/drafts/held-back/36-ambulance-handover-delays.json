@@ -1,0 +1,86 @@
+{
+  "about": "Composite clues across sentences in a wrapped draft about an ambulance control room (a small night desk, a date, a recent return, a phrase); a public chief executive and patients in general are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "on the\nhospital liaison desk, which tracks ambulances waiting outside hospitals"
+        },
+        {
+          "text": "The desk\nis staffed by two people on each night shift"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "on the night of\n18 January"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"She said, move the arrival times forward, the board pack goes out on Monday,\""
+        },
+        {
+          "text": "I said, these are real people waiting on real trolleys. She said,\nthey'll still be waiting, it just won't look so bad."
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had taken the screenshots on their own phone at the end of the\nshift, at about 6.45am, when the control room was nearly empty"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "returned to the control room in December after a year away on secondment\nto the service's training college"
+        },
+        {
+          "text": "had noticed the practice soon\nafter coming back"
+        },
+        {
+          "text": "When I left, nobody would have dreamed of it,"
+        },
+        {
+          "text": "When\nI came back, it was just what you did on nights."
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "in a meeting in the glass office at the back of the control room"
+        },
+        {
+          "text": "were told that the times were \"adjusted for accuracy\""
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "employs about 4,000 staff and answers about 1,500\nemergency calls a day"
+    },
+    {
+      "text": "Its chief executive, Philippa Dunstable-Ward"
+    },
+    {
+      "text": "Brambleigh General Hospital",
+      "occurrence": 2
+    },
+    {
+      "text": "Patients who have waited outside\nthe hospital this winter"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "about": "A wrapped brief: a court usher's small group and the morning they found files; a public judge and the public gallery are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of three who work on the family court's second floor"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "found the trolley outside Court 6 at 8.15am on 12 November, before the public\ngallery opened"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "The court's senior judge, His Honour Judge Barnabas Crale"
+    },
+    {
+      "text": "Members of the public who use the\ncorridor"
+    }
+  ]
+}

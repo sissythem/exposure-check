@@ -1,0 +1,93 @@
+{
+  "about": "Composite clues across sentences about a museum's small stores team (a key, a date, a background, a phrase) with a public director and visitors as decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "works in the museum's stores team, which has four staff"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "a strongroom in the basement of the museum's Dyer Street store"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "can be opened only with a key held by the head of collections and a code known to the stores team"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "the silver was packed on 8 May, a Saturday, when the museum was closed to the public"
+        },
+        {
+          "text": "had kept a copy of the packing list, which they had signed"
+        },
+        {
+          "text": "had been asked to pack the silver for collection by the auction house"
+        },
+        {
+          "text": "We were told it was going out on loan,"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "joined the museum seven years ago after working as an auction house porter"
+        },
+        {
+          "text": "Then I saw the christening cup in an auction catalogue."
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"I used to carry the lots.\""
+        },
+        {
+          "text": "Most people in a museum never look at a sale catalogue,"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "raised their concerns with a trustee at the museum's summer volunteers' party in July"
+        },
+        {
+          "text": "the trustee had told them the matter was \"above their head\""
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "Its director, Dr Ambrose Kettlewell, who was appointed in 2022"
+    },
+    {
+      "text": "receives about £1.2m a year from Peverstone Borough Council"
+    },
+    {
+      "text": "Rosamund Achterberg, whose grandfather gave the candlesticks in 1952"
+    },
+    {
+      "text": "Visitors to the museum, which welcomes about 90,000 people a year"
+    }
+  ]
+}

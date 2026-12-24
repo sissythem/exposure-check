@@ -1,0 +1,129 @@
+{
+  "about": "A long draft in two chunks: a composite clue about a part-time desk member split across the chunk break, a room in the overlap paragraph, and a public chief executive and named customer as decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of seven staff on the company's remote operations desk"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had been asked to send one of the first large batches themselves, on the evening of 3 March, after most of the desk had gone home"
+        },
+        {
+          "text": "the only member of the desk who works part-time"
+        },
+        {
+          "text": "The source works part-time, three days a week,"
+        },
+        {
+          "text": "had often been given the evening batches because they worked later on their days in"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"I saw the flags after I'd sent it,\""
+        },
+        {
+          "text": "Little red flags next to the names. Oxygen at home. Over 85. New baby. I just sat there."
+        },
+        {
+          "text": "But I keep thinking about those red flags."
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "can be opened only by the seven staff on the desk and two managers"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "when they raised the flags with their team leader the next morning"
+        },
+        {
+          "text": "they were told that the flags were \"advisory\""
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"Flags are advisory, switch them all, we review complaints after.\""
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had refused to send any more batches after the first one, and had been given other work"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "in the quiet room on the fourth floor of Halcyon House, the company's head office, where printed board papers are left for senior staff to read"
+        },
+        {
+          "text": "had been sent there by a manager to collect a file"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "had been on the desk since it was set up four years ago"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "I've got a mortgage and two kids,"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "The company's chief executive, Aldous Pembury"
+    },
+    {
+      "text": "Wilhelmina Oakes, 82, from Sorrelby"
+    },
+    {
+      "text": "supplies gas and electricity to about 2.1 million homes"
+    },
+    {
+      "text": "Constance Merriweather, director of the charity Fuel Poverty Watch"
+    },
+    {
+      "text": "The local MP for Sorrelby, Hector Bainbridge"
+    },
+    {
+      "text": "Staff in the company's remaining call centres, which employ about 1,800 people"
+    },
+    {
+      "text": "An email sent to all staff in October"
+    }
+  ]
+}
