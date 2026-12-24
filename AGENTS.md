@@ -2,8 +2,8 @@
 
 exposure-check is a local command-line tool that checks the files and the draft a journalist is
 about to publish for details that could expose a source. It is being built piece by piece from the
-plan below; so far the command reads a draft with a local model, and lists every file as not
-checked.
+plan below; so far the command reads a draft with a local model. It reads each file in a worker
+process only to tell its type, and lists every file as not checked.
 
 ## The check
 
@@ -49,13 +49,18 @@ the plan lands; until then, review holds them.
   (`test_an_unexpected_error_exits_2_and_prints_only_its_type` in `tests/test_cli.py`; review)
 - **A file that could not be checked is never reported as clean.** It is listed as not checked,
   and the exit code carries flag 2. (`tests/test_cli.py`, which goes through every
-  `RefusalReason` and `NotCheckedReason`; `tests/adapters/test_files.py` for files that do not open)
+  `ReadFailure`, `RefusalReason` and `NotCheckedReason`; `tests/adapters/test_files.py` for files
+  that do not open)
 - **The model proposes, code decides.** A proposal is kept only if every passage appears in the
   draft exactly, apart from runs of whitespace, and its category is in the core's table. Draft
   findings are shown with our category description and the draft's own text, never the model's
   wording. No output ever calls a file or draft safe. (tests, from piece 2; review)
-- **Every input file is read in a worker process** with a timeout and a memory limit, because
-  files are hostile input to native parsers. (tests, from piece 6)
+- **Every input file but the draft is read in a worker process** with a timeout and, on Linux and
+  macOS, a memory limit, because files are hostile input to native parsers. The main process only
+  opens the file. The draft is plain text and has no parser, so the main process reads it.
+  (`tests/adapters/test_supervisor.py`, and
+  `test_hostile_files_are_each_not_checked_and_the_next_file_is_still_read` in `tests/test_cli.py`;
+  review that no inspector runs in the main process)
 - **Lookups over outside data fail loudly.** A table from a format's field names or the model's
   categories to our meanings raises on an unknown key rather than guessing. (tests; review)
 - **`exposure_check.core` does no I/O.** It imports no adapter, the command line, httpx, Pillow,

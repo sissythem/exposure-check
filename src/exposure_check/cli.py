@@ -17,7 +17,8 @@ from typing import Annotated, Any, TextIO
 import typer
 from typer.core import TyperCommand
 
-from exposure_check.adapters import files, ollama
+from exposure_check.adapters import files, ollama, supervisor
+from exposure_check.core.file_read import FileRead
 from exposure_check.core.report import (
     DraftGap,
     DraftNotChecked,
@@ -25,6 +26,7 @@ from exposure_check.core.report import (
     ExitFlag,
     FileReport,
     OpenFailure,
+    ReadFailure,
     Report,
     report_draft,
     report_file,
@@ -179,7 +181,15 @@ def _check_files(paths: Iterable[Path], scans: Iterable[Path]) -> Iterable[FileR
     scanned = set(scans)
     # A dictionary keeps the order given and drops a path given twice.
     for path in dict.fromkeys((*paths, *scans)):
-        yield report_file(str(path), files.read_head(path), is_scan=path in scanned)
+        yield report_file(str(path), _read_file(path), is_scan=path in scanned)
+
+
+def _read_file(path: Path) -> FileRead | OpenFailure | ReadFailure:
+    opened = files.open_regular(path)
+    if isinstance(opened, OpenFailure):
+        return opened
+    with opened:
+        return supervisor.read_file(opened)
 
 
 def _check_draft(

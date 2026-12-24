@@ -19,7 +19,8 @@ from exposure_check.core.draft_read import (
     NotCheckedReason,
     RefusalReason,
 )
-from exposure_check.core.file_type import FileType, detect_file_type
+from exposure_check.core.file_read import FileRead
+from exposure_check.core.file_type import FileType
 
 # A journalist who changes one copy of a passage must know about the others.
 # The total and the passage are enough to search for those past the tenth.
@@ -29,6 +30,12 @@ MAX_PLACES_SHOWN: Final = 10
 # file. It is also about 100 parts for the model, at several seconds or more
 # each, and a bound on what is held in memory.
 MAX_DRAFT_BYTES: Final = 1024 * 1024
+
+# What a worker process gets to read one file. A file of hundreds of megabytes
+# on a slow drive needs the time. The memory is address space, which libraries
+# reserve well beyond what they use.
+READ_TIMEOUT_SECONDS: Final = 60
+MAX_READ_MEMORY_BYTES: Final = 2 * 1024**3
 
 
 class ExitFlag(IntFlag):
@@ -49,6 +56,16 @@ class OpenFailure(StrEnum):
     UNREADABLE = "unreadable"
 
 
+class ReadFailure(StrEnum):
+    """Why the worker process that reads a file gave no result."""
+
+    TIMED_OUT = "timed_out"
+    OUT_OF_MEMORY = "out_of_memory"
+    CRASHED = "crashed"
+    UNUSABLE_RESULT = "unusable_result"
+    NOT_STARTED = "not_started"
+
+
 class FileGap(StrEnum):
     """What was not checked in a file that did open."""
 
@@ -67,13 +84,13 @@ class DraftGap(StrEnum):
     TOO_LARGE = "too_large"
 
 
-type FileNotCheckedReason = OpenFailure | FileGap
+type FileNotCheckedReason = OpenFailure | ReadFailure | FileGap
 type DraftNotCheckedReason = OpenFailure | DraftGap | RefusalReason
 
 
 @dataclass(frozen=True, slots=True)
 class FileReport:
-    """One file. `file_type` is None when the file did not open or its type is unknown."""
+    """One file. `file_type` is None when the file was not read or its type is unknown."""
 
     path: str
     file_type: FileType | None
@@ -164,17 +181,19 @@ def read_flags(read: DraftRead | DraftReport) -> ExitFlag:
     return found | (ExitFlag.NOT_CHECKED if read.not_checked else ExitFlag(0))
 
 
-def report_file(path: str, head: bytes | OpenFailure, *, is_scan: bool) -> FileReport:
-    """The report on one file, from its first bytes or the reason it did not open.
+def report_file(
+    path: str, outcome: FileRead | OpenFailure | ReadFailure, *, is_scan: bool
+) -> FileReport:
+    """The report on one file, from what was read or the reason nothing was.
 
     No type has an inspector yet, so every file is reported as not checked.
     """
     file_type = None
     reasons: list[FileNotCheckedReason] = []
-    if isinstance(head, OpenFailure):
-        reasons.append(head)
+    if isinstance(outcome, OpenFailure | ReadFailure):
+        reasons.append(outcome)
     else:
-        file_type = detect_file_type(head)
+        file_type = outcome.file_type
         reasons.append(FileGap.TYPE_NOT_SUPPORTED if file_type else FileGap.UNKNOWN_TYPE)
     if is_scan:
         reasons.append(FileGap.PRINTER_DOTS)

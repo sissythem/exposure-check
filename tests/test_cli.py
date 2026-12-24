@@ -1,18 +1,19 @@
 import json
 import os
+import signal
 import subprocess
 import sys
 from collections.abc import Callable
 from importlib.metadata import entry_points
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, BinaryIO, Protocol
 
 import click
 import httpx
 import pytest
 from typer.testing import CliRunner
 
-from exposure_check.adapters import ollama
+from exposure_check.adapters import ollama, supervisor
 from exposure_check.cli import app
 from exposure_check.core.draft import MAX_PROPOSALS, ModelErrorReason
 from exposure_check.core.draft_read import (
@@ -23,6 +24,8 @@ from exposure_check.core.draft_read import (
     NotCheckedReason,
     RefusalReason,
 )
+from exposure_check.core.file_read import FileRead
+from exposure_check.core.report import ReadFailure
 from exposure_check.core.wording import (
     DRAFT_READ_IS_ADVISORY,
     NOT_A_CLEARANCE,
@@ -35,6 +38,7 @@ from exposure_check.core.wording import (
 runner = CliRunner(env={"COLUMNS": "100"})
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
+FAKE_WORKER = str(Path(__file__).parent / "adapters" / "fake_worker.py")
 DRAFT = str(EXAMPLES / "draft.md")
 MODEL = ("--model", "invented:1b")
 SENTINEL = "Zebedee Quorn"
@@ -386,6 +390,131 @@ def test_a_missing_file_does_not_stop_the_others(pdf: str) -> None:
     # No draft was given, so the report does not speak of a draft read.
     assert report["draft"] is None
     assert report["notes"] == [NOT_A_CLEARANCE]
+
+
+# Written out, not taken from the code, so a change of meaning is seen here.
+READ_FAILURES = {
+    ReadFailure.TIMED_OUT: "reading it took more than 60 seconds, so it was stopped.",
+    ReadFailure.OUT_OF_MEMORY: "reading it needed more than the 2 GiB of memory allowed,"
+    " so it was stopped.",
+    ReadFailure.CRASHED: "the separate process reading it stopped unexpectedly.",
+    ReadFailure.UNUSABLE_RESULT: "the separate process reading it gave a result"
+    " that could not be used.",
+    ReadFailure.NOT_STARTED: "the separate process that reads it could not be started.",
+}
+
+
+@pytest.mark.parametrize("failure", ReadFailure)
+def test_a_file_that_was_not_read_says_why_and_a_scan_still_lists_its_dots(
+    failure: ReadFailure, pdf: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_: BinaryIO) -> ReadFailure:
+        return failure
+
+    monkeypatch.setattr(supervisor, "read_file", fail)
+
+    exit_code, output = _run("--scan", pdf)
+    _, report = _run_json("--scan", pdf)
+
+    assert exit_code == 2
+    # No type after the name: the worker that failed is what tells it.
+    assert output.startswith(
+        f"{pdf}\n"
+        f"  Not checked: {READ_FAILURES[failure]}\n"
+        "  Not checked: this version cannot look for printer tracking dots yet.\n"
+    )
+    (file,) = report["files"]
+    assert file["type"] is None
+    assert file["not_checked"][0] == {"reason": failure, "message": READ_FAILURES[failure]}
+
+
+@pytest.mark.usefixtures("time_limit")
+def test_hostile_files_are_each_not_checked_and_the_next_file_is_still_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    cases = {
+        "raise": "crashed",
+        "abort": "crashed",
+        "exit with no result": "unusable_result",
+        "hang": "timed_out",
+        "print": "type_not_supported",
+    }
+    paths = [tmp_path / f"{number}.pdf" for number in range(len(cases))]
+    for path, behaviour in zip(paths, cases, strict=True):
+        path.write_text(behaviour, encoding="utf-8")
+    # Only the one that hangs gets a short time, in the order the files are given.
+    timeouts = iter([0.5 if behaviour == "hang" else 25 for behaviour in cases])
+    real = supervisor.read_file
+
+    def read_file(file: BinaryIO) -> FileRead | ReadFailure:
+        command = (sys.executable, "-I", "-B", FAKE_WORKER)
+        return real(file, command=command, timeout=next(timeouts))
+
+    monkeypatch.setattr(supervisor, "read_file", read_file)
+
+    result = runner.invoke(app, [*map(str, paths), "--json"], prog_name="exposure-check")
+
+    files = json.loads(result.stdout)["files"]
+    assert result.exit_code == 2
+    assert [file["not_checked"][0]["reason"] for file in files] == list(cases.values())
+    assert result.stderr == ""
+    assert SENTINEL not in result.output
+    # What a worker itself prints would go past the runner, to the real streams.
+    assert capfd.readouterr() == ("", "")
+
+
+def test_a_module_in_the_current_folder_is_not_run(
+    pdf: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "json.py").write_text("raise SystemExit", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    _, output = _run(pdf)
+
+    assert output.startswith(f"{pdf} (PDF)\n")
+
+
+# The command with the fake worker, whose own arguments come last, after a "|".
+WITH_FAKE_WORKER = """
+import functools, signal, sys
+from exposure_check.adapters import supervisor
+from exposure_check.cli import app
+# A test run in the background can inherit an ignored Ctrl-C.
+signal.signal(signal.SIGINT, signal.default_int_handler)
+command = (sys.executable, "-I", "-B", *sys.argv.pop().split("|"))
+supervisor.read_file = functools.partial(supervisor.read_file, command=command)
+app()
+"""
+
+
+@pytest.mark.usefixtures("time_limit")
+def test_ctrl_c_while_a_worker_hangs_exits_130_and_leaves_no_process(tmp_path: Path) -> None:
+    file = tmp_path / "memo.pdf"
+    file.write_text("hang, with a child, and say so", encoding="utf-8")
+    alive = tmp_path / "alive"
+    os.mkfifo(alive)
+
+    with subprocess.Popen(  # noqa: S603 # our own script, with arguments written in this file
+        [sys.executable, "-c", WITH_FAKE_WORKER, str(file), f"{FAKE_WORKER}|{alive}"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as command:
+        try:
+            # Opens once the worker has it open too, and ends once every process that
+            # holds it, the worker and its child, is gone.
+            with alive.open("rb") as pipe:
+                started = pipe.read(1)
+                command.send_signal(signal.SIGINT)
+                rest = pipe.read()
+            output, errors = command.communicate()
+        finally:
+            command.kill()
+
+    assert started + rest == b"started"
+    assert command.returncode == 130
+    assert output == ""
+    assert "Traceback" not in errors
 
 
 def test_a_path_given_twice_is_reported_once_with_its_scan(pdf: str, tmp_path: Path) -> None:
