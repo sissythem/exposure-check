@@ -69,10 +69,10 @@ CHAT_DEADLINE_SECONDS: Final = 900.0
 class Sampling:
     """How the model picks each token: `options.temperature` and `options.seed`.
 
-    The defaults are what the tool ships: at temperature 0 the same chunk gives
-    the same reply while the model stays loaded, so runs can be compared. The
-    first reply after it loads can differ. `dev eval-draft` also runs at other
-    settings; see design/decisions.md.
+    The defaults are what the tool ships. At temperature 0 the same chunk
+    usually gives the same reply, so runs can be compared, but not always: see
+    "a repeated read can differ" in design/decisions.md. `dev eval-draft` also
+    runs at other settings.
     """
 
     temperature: float = 0.0

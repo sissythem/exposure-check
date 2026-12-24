@@ -1126,15 +1126,23 @@ character that reverses the direction of text could make a name read as another.
 
 **Found:** the entry "a context of 8,192 tokens, and chunks of 10,240 characters" says that
 temperature 0 and a fixed seed give a chunk the same reply each run. That is not quite so. With
-qwen3:4b on Ollama 0.40.25, `examples/draft.md` gave one reply in both runs made just after the
-model was loaded, and another in all nine runs made while it was already loaded. That held when a
-different draft had loaded it. The first reply had one finding more, and one passage fewer.
+qwen3:4b on Ollama 0.40.25, `examples/draft.md` gave three different sets of findings in one day:
 
-**Likely cause, not confirmed:** with the model loaded, Ollama reuses the start of the prompt it
-has already processed, which changes the arithmetic slightly.
+- Runs made just after the model was loaded differed from runs made while it was already loaded,
+  even when another draft had loaded it. Within each group, close together in time, every run
+  agreed.
+- Later the same day both groups had changed, with the same code, model and settings.
+
+Four findings came back every time. The differences were a fifth finding ("access") and one extra
+passage in another finding.
+
+**Likely causes, not confirmed:** Ollama reuses the start of a prompt it has already processed,
+and it can split a model between the graphics card and the processor differently each time it
+loads. Both change the arithmetic slightly. The later runs were wholly on the graphics card; the
+split was not recorded for the earlier ones.
 
 **Chosen:** nothing changes in what is sent, and the overview lists it as a known gap. One draft
-and one model is a small test, so how large the difference can be is not known. Ollama unloads an
-idle model after a few minutes, so a journalist's run is often the first after loading, while the
-evals in piece 4 read one draft after another and measured almost only the other case. Piece 4b
-should measure both.
+and one model is a small test, so how large the difference can be is not known. The evals in piece
+4 read one draft after another, so they measured almost only an already loaded model, while a
+journalist's run is often the first after loading. Piece 4b should measure both, and record the
+split.

@@ -191,9 +191,9 @@ before the run.
   report says a clean run is not a clearance. No model has yet passed the gates set for a default:
   on invented drafts the best missed about a third of the concerns, and two in five of its flags
   were wrong (`design/decisions.md`, "no default model yet").
-- **Two runs on the same draft may differ,** even at temperature 0. With qwen3:4b, runs made just
-  after Ollama loaded the model gave a slightly different reply from runs made while it was already
-  loaded, even when another draft had loaded it (`design/decisions.md`, "a repeated read can
+- **Two runs on the same draft may differ,** even at temperature 0. With qwen3:4b, a
+  finding or a passage came and went between runs, depending for one thing on whether Ollama had
+  just loaded the model (`design/decisions.md`, "a repeated read can
   differ, even at temperature 0").
 - **No image or audio understanding.** Faces, reflections, landmarks, screen contents and voices
   are not checked.

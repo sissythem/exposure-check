@@ -31,8 +31,7 @@ uv run --locked exposure-check --draft examples/draft.md --no-draft-read
 
 This needs no model. It shows the report's form, with the draft listed as not checked. To have the
 draft read, start [Ollama](https://ollama.com), pull a model and name it. This one is only an
-example. What it finds is no guarantee, and a run made just after Ollama loads the model may differ
-slightly from later ones:
+example. What it finds is no guarantee, and two runs on the same draft may differ slightly:
 
 ```sh
 ollama pull qwen3:4b
