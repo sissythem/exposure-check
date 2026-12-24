@@ -1146,3 +1146,113 @@ and one model is a small test, so how large the difference can be is not known. 
 4 read one draft after another, so they measured almost only an already loaded model, while a
 journalist's run is often the first after loading. Piece 4b should measure both, and record the
 split.
+
+## 2026-12-24: a worker is a fresh Python process that is handed the open file
+
+**Chosen:** the main process starts one worker for each file, as
+`python -I -B -m exposure_check.adapters.worker` through `subprocess.Popen`. It opens the file
+itself, with the checks in "how a file is opened", and passes the open file as the worker's standard
+input. The worker reads all of it, the first bytes included, and writes its result to a pipe. It
+never learns the path.
+
+**Why a subprocess:** it works the same way on Linux, macOS and Windows, and a hung worker can be
+killed.
+
+**Why these details:**
+
+- _The open file, not the path._ Opening the path again in the worker would let someone swap the
+  file after it was checked. The path would also show in the list of processes.
+- _`-I`, isolated mode._ `python -m` otherwise looks for modules in the current folder first. A
+  file named `json.py` beside the story's files would then run as code; we tried it, and it did.
+- _Its own session._ The worker has no terminal, so a crash message cannot be printed there. Its
+  standard error goes nowhere. On Linux and macOS the main process kills the whole process group, so
+  processes the worker started die too.
+- _An alarm inside the worker_, on Linux and macOS, ends it five seconds after the timeout. It is for
+  a main process that was itself killed and can no longer stop the worker.
+- _No core dump._ A dump holds the file's contents. The limit is 1 byte, not 0: on Linux a limit of 0
+  still hands a crash to systemd-coredump, which logs it, while 1 stops the dump altogether.
+- _No file written._ On Linux and macOS the worker's file size limit is 0. Pipes leave nothing
+  behind.
+
+**When it goes wrong:** a worker that hangs, crashes, runs out of memory, gives an unusable result or
+cannot be started marks its file as not checked, each with its own reason, and the run goes on. No
+exit code of a worker becomes the command's. Ctrl-C kills the current worker and exits 130.
+
+**Alternatives:**
+
+- _`ProcessPoolExecutor`:_ a worker that dies breaks the pool for the files still waiting. A running
+  task cannot be cancelled, and results are unpickled in the main process, so a compromised parser
+  could run code there. On Linux, Python 3.14 starts its processes through a server on a Unix socket,
+  which the tests block.
+- _`multiprocessing.Process`:_ it can be killed, but its own pipes and queues unpickle too. It has
+  the same socket server on Linux, and starts processes differently on macOS and Windows.
+
+**The sockets rule stays as it is.** Popen uses pipes, so no test needs a socket. pytest-socket does
+not reach into a worker, which is the limit "no network in tests" already names.
+
+**Limits:** this contains a file that hangs, crashes or fills memory. It is not a sandbox. Code that
+takes over a worker has the user's own rights: it can read other files, connect to the network, and
+start a process in another session that outlives the kill. On Windows only the worker itself is
+killed. A crash on macOS may still leave the system's own crash report. Opening a file on a network
+drive that has stopped answering can block the main process.
+
+## 2026-12-24: a worker gets 60 seconds and 2 GiB, one file at a time
+
+**Chosen:** 60 seconds of real time for each file, 2 GiB of address space where the system can
+enforce it, and one worker at a time.
+
+**Why 60 seconds:** a check may have to read a file of hundreds of megabytes from a slow drive. A
+timeout that is too short leaves a good file unchecked, while one that is too long costs a minute on
+a file that hangs.
+
+**Why 2 GiB:** metadata needs far less, but the limit counts address space, which libraries reserve
+well beyond what they use. A laptop with 8 GB can spare it.
+
+**Why one at a time:** the workers together never hold more than one limit, and the draft's model
+starts only when they are done. Starting a worker takes about a tenth of a second or less, so a
+story's files are read quickly enough.
+
+**On each system:**
+
+- _Linux:_ `RLIMIT_AS` is set to 2 GiB. An allocation past it fails. Python code then reports that it
+  ran out of memory; native code may crash instead, and the report says that.
+- _macOS:_ `RLIMIT_AS` is refused when it is below what the process has already reserved, and a new
+  process on Apple silicon has reserved about 390 GB. The kernel's source shows that a larger limit
+  is enforced. So the worker finds the lowest limit the kernel accepts and adds 2 GiB. A macOS job in
+  CI tests this, because it cannot be tested on Linux.
+- _Windows:_ Python has no `resource` module there, so only the timeout protects the machine.
+
+A worker that cannot set its limits on Linux or macOS stops before it reads the file.
+
+**The report does not mention a missing memory limit.** It does not change whether a file was
+checked. The README and the overview say it.
+
+**Alternatives:** a Windows job object (needs `ctypes` or a new dependency); watching the worker's
+memory from outside (a fast allocation overshoots between two looks).
+
+## 2026-12-24: what a worker returns is outside text
+
+**Chosen:** a worker returns one JSON object in UTF-8, at most 1 MiB. The main process stops reading
+one byte past the cap and kills the worker. The core parses the text strictly: exact keys, known
+values, no key twice. Anything else, or a result from a worker that then failed, is dropped whole,
+and the file is not checked.
+
+**Why:** a parser taken over by a hostile file controls every byte that comes back. Unpickling it
+would run the attacker's code in the main process.
+
+**What this cannot catch:** a result in the right shape that lies. A compromised worker can still
+say that a file holds nothing.
+
+**An inspector** (piece 7 on) is a function that takes the open file and returns the result as data.
+The worker passes it to `serve`, and the tests pass fakes the same way.
+
+## 2026-12-24: the draft is read in the main process
+
+**Chosen:** the draft is not read in a worker. The rule in `AGENTS.md` now covers every file but the
+draft.
+
+**Why:** a worker protects against a parser that breaks on hostile input, and the draft has none. It
+is read up to 1 MiB and decoded by Python. The whole text has to reach the main process in any case,
+because that process sends it to the model.
+
+**Rules out:** any richer draft format, such as Word, being parsed in the main process.
