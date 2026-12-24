@@ -5,14 +5,14 @@ type check. Every text is a sentence that follows "Not checked:" or a similar
 label, and none holds a value from a file, the draft or the model.
 """
 
-from typing import Final, assert_never
+from typing import Final, Literal, assert_never
 
 from exposure_check.core.draft import MAX_PROPOSALS, ModelErrorReason
 from exposure_check.core.draft_read import NotCheckedReason, RefusalReason
+from exposure_check.core.file_read import MetadataKind, ReadGap
 from exposure_check.core.file_type import FileType
 from exposure_check.core.report import (
     MAX_DRAFT_BYTES,
-    MAX_READ_MEMORY_BYTES,
     READ_TIMEOUT_SECONDS,
     DraftGap,
     DraftNotCheckedReason,
@@ -56,6 +56,8 @@ def file_not_checked_text(reason: FileNotCheckedReason) -> str:
             return _open_failure_text(reason)
         case ReadFailure():
             return _read_failure_text(reason)
+        case ReadGap():
+            return _read_gap_text(reason)
         case FileGap.UNKNOWN_TYPE:
             return "the start of the file does not match any type this tool knows."
         case FileGap.TYPE_NOT_SUPPORTED:
@@ -120,10 +122,9 @@ def _read_failure_text(reason: ReadFailure) -> str:
         case ReadFailure.TIMED_OUT:
             text = f"reading it took more than {READ_TIMEOUT_SECONDS} seconds, so it was stopped."
         case ReadFailure.OUT_OF_MEMORY:
-            text = (
-                f"reading it needed more than the {MAX_READ_MEMORY_BYTES // 1024**3} GiB of memory"
-                " allowed, so it was stopped."
-            )
+            text = "reading it ran out of memory, so it was stopped."
+        case ReadFailure.DISK_FAILED:
+            text = "the disk or drive it is on gave an error while it was being read."
         case ReadFailure.CRASHED:
             text = "the separate process reading it stopped unexpectedly."
         case ReadFailure.UNUSABLE_RESULT:
@@ -133,6 +134,80 @@ def _read_failure_text(reason: ReadFailure) -> str:
         case _:
             assert_never(reason)
     return text
+
+
+def _read_gap_text(reason: ReadGap) -> str:
+    # One return, so the table stays one exhaustive match.
+    match reason:
+        case ReadGap.DAMAGED:
+            text = "the image is damaged or ends early, so some of its metadata could not be read."
+        case ReadGap.MAKER_NOTES:
+            text = "it has notes in the camera maker's own format, which this version cannot read."
+        case ReadGap.PHOTOSHOP_DATA:
+            text = "it has IPTC or other Photoshop data, which this version cannot read."
+        case ReadGap.COLOUR_PROFILE:
+            text = "it has a colour profile, which can name a device. This version cannot read it."
+        case ReadGap.SPLIT_XMP:
+            text = "it has XMP metadata split over several parts, which this version cannot read."
+        case ReadGap.REFUSED_XMP:
+            text = "its XMP metadata has a document type, which can hide text, so it was not read."
+        case ReadGap.CONTENT_CREDENTIALS:
+            text = (
+                "it has C2PA content credentials, or a link to them,"
+                " which this version cannot read yet."
+            )
+        case ReadGap.TOO_LARGE_PART | ReadGap.TOO_MANY_PICTURES | ReadGap.TOO_MUCH_METADATA:
+            text = _limit_text(reason)
+        case ReadGap.DATA_AFTER_END:
+            text = "it has data after the end of the image, which this version cannot read."
+        case ReadGap.UNUSED_DATA:
+            text = "its EXIF holds data that no field points to, which this version cannot read."
+        case _:
+            assert_never(reason)
+    return text
+
+
+def _limit_text(
+    reason: Literal[ReadGap.TOO_LARGE_PART, ReadGap.TOO_MANY_PICTURES, ReadGap.TOO_MUCH_METADATA],
+) -> str:
+    match reason:
+        case ReadGap.TOO_LARGE_PART:
+            return "a part of its metadata is larger than this version reads."
+        case ReadGap.TOO_MANY_PICTURES:
+            return "it holds more pictures than this version reads, so the rest were not read."
+        case ReadGap.TOO_MUCH_METADATA:
+            return "it has more metadata than this version reads, so the rest was not read."
+        case _:
+            assert_never(reason)
+
+
+def metadata_kind_name(kind: MetadataKind) -> str:
+    """What comes before a field's name. Empty for a preview, whose name says it all."""
+    match kind:
+        case MetadataKind.EXIF:
+            name = "EXIF"
+        case MetadataKind.GPS:
+            name = "GPS"
+        case MetadataKind.XMP:
+            name = "XMP"
+        case MetadataKind.PNG_TEXT:
+            name = "PNG text"
+        case MetadataKind.JPEG:
+            name = "JPEG"
+        case MetadataKind.PNG:
+            name = "PNG"
+        case MetadataKind.WEBP:
+            name = "WebP"
+        case MetadataKind.PREVIEW:
+            name = ""
+        case _:
+            assert_never(kind)
+    return name
+
+
+def unknown_fields_text(total: int) -> str:
+    fields = "1 metadata field" if total == 1 else f"{total:,} metadata fields"
+    return f"{fields} this version does not know, or whose value it did not expect"
 
 
 def model_error_text(reason: ModelErrorReason) -> str:

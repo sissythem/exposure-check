@@ -3,6 +3,17 @@ import json
 import pytest
 
 from exposure_check.core.draft import CATEGORIES, Place
+from exposure_check.core.file_read import (
+    FileRead,
+    Inspection,
+    MetadataKind,
+    Observation,
+    Value,
+    ValueForm,
+    bytes_value,
+    text_value,
+)
+from exposure_check.core.file_type import FileType
 from exposure_check.core.report import (
     DraftGap,
     DraftNotChecked,
@@ -12,6 +23,7 @@ from exposure_check.core.report import (
     Report,
     ReportedFinding,
     ReportedPassage,
+    report_file,
 )
 from exposure_check.render import render_json, render_text, visible
 
@@ -70,3 +82,107 @@ def test_a_backslash_or_quote_in_a_passage_cannot_pass_for_an_escape_or_its_end(
     )
 
     assert '    "\\\\x1b\\": line 9": line 1\n' in render_text(Report(files=(), draft=draft))
+
+
+def _image_report(*observations: Observation) -> Report:
+    read = FileRead(FileType.PNG, Inspection(observations, ()))
+    return Report(files=(report_file("photo.png", read, is_scan=False),), draft=None)
+
+
+@pytest.mark.parametrize(
+    ("kind", "field", "value", "expected"),
+    [
+        pytest.param(
+            MetadataKind.EXIF,
+            "Artist",
+            text_value('a"\x1b[2J\n  Found: b'),
+            r'EXIF Artist: "a\"\x1b[2J\n  Found: b"',
+            id="hostile text",
+        ),
+        pytest.param(
+            MetadataKind.EXIF,
+            "Artist",
+            text_value("a" * 1_234),
+            f'EXIF Artist: "{"a" * 300}" (the first 300 of 1,234 characters.'
+            " See the file itself for the rest)",
+            id="long text",
+        ),
+        pytest.param(
+            MetadataKind.EXIF,
+            "ImageUniqueID",
+            bytes_value(1_234),
+            "EXIF ImageUniqueID: 1,234 bytes of data, not shown",
+            id="bytes",
+        ),
+        pytest.param(
+            MetadataKind.GPS,
+            "position",
+            Value(ValueForm.NUMBERS, "51.5, -0.125", 12),
+            "GPS position: 51.5, -0.125",
+            id="position",
+        ),
+        pytest.param(
+            MetadataKind.PREVIEW,
+            "Thumbnail in EXIF",
+            Value(ValueForm.PIXELS, "40x30", 5),
+            "Thumbnail in EXIF: 40 by 30 pixels",
+            id="picture",
+        ),
+        pytest.param(
+            MetadataKind.PREVIEW,
+            "Thumbnail in EXIF",
+            bytes_value(0),
+            "Thumbnail in EXIF: of unknown size",
+            id="picture without a size",
+        ),
+        pytest.param(
+            MetadataKind.EXIF,
+            "Artist",
+            text_value(f"Z{' ' * 60}Nothing was found{chr(0x2800) * 4}."),
+            'EXIF Artist: "Z [60 spaces] Nothing was found [4 spaces] ."',
+            id="blanks that wrap",
+        ),
+    ],
+)
+def test_a_field_is_shown_by_the_form_of_its_value(
+    kind: MetadataKind, field: str, value: Value, expected: str
+) -> None:
+    assert f"    {expected}\n" in render_text(_image_report(Observation(kind, field, value)))
+
+
+def test_a_made_up_field_name_cannot_pass_for_a_line_of_ours() -> None:
+    name = "x.\n  Nothing was found\x1b[2J"
+    report = _image_report(Observation(MetadataKind.PNG_TEXT, name, text_value("y")))
+
+    text = render_text(report)
+
+    assert r'PNG text "x.\n  Nothing was found\x1b[2J".' in text
+    assert "\x1b" not in text
+
+
+def test_fields_past_the_shown_ones_are_counted_in_text_and_json() -> None:
+    names = [Observation(MetadataKind.EXIF, "Artist", text_value(f"n{n}")) for n in range(22)]
+    unknown = [Observation(MetadataKind.EXIF, f"0x{n:04x}", text_value("y")) for n in range(12)]
+    report = _image_report(*names, *unknown)
+
+    text = render_text(report)
+    (file,) = json.loads(render_json(report))["files"]
+
+    assert "    2 more fields not shown (22 in all). See the file itself for the rest.\n" in text
+    assert (
+        "12 metadata fields this version does not know,"
+        " or whose value it did not expect: EXIF 0x0000, " in text
+    )
+    assert "EXIF 0x0009, and 2 more.\n" in text
+    assert (file["findings"][0]["total_fields"], len(file["findings"][0]["fields"])) == (22, 20)
+    assert file["findings"][0]["fields"][0] == {
+        "kind": "exif",
+        "field": "Artist",
+        "form": "text",
+        "value": "n0",
+        "full_length": 2,
+    }
+    assert (file["not_checked"][0]["total_fields"], len(file["not_checked"][0]["fields"])) == (
+        12,
+        10,
+    )

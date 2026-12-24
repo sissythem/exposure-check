@@ -7,7 +7,9 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
+    "defusedxml>=0.7.1",
     "httpx>=0.29.0",
+    "pillow>=13.0.0",
     "typer>=0.29.5",
 ]
 
@@ -26,6 +28,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-socket>=0.8.1",
     "ruff>=0.17.8",
+    "types-defusedxml>=0.7.0.20260504",
     "zizmor>=1.33.1",
 ]
 
@@ -143,3 +146,25 @@ name = "The shipped package does not import the dev command"
 type = "forbidden"
 source_modules = ["exposure_check"]
 forbidden_modules = ["exposure_check_dev"]
+
+[[tool.importlinter.contracts]]
+name = "Only the worker process loads a parser"
+type = "forbidden"
+# The main process runs the command line and everything it imports. An import
+# through another module counts too.
+source_modules = [
+    "exposure_check.adapters.supervisor",
+    "exposure_check.cli",
+]
+forbidden_modules = [
+    "defusedxml",
+    "exposure_check.adapters.exif",
+    "exposure_check.adapters.exif_values",
+    "exposure_check.adapters.image_blocks",
+    "exposure_check.adapters.images",
+    "exposure_check.adapters.jpeg_blocks",
+    "exposure_check.adapters.tiff_directories",
+    "exposure_check.adapters.worker",
+    "exposure_check.adapters.xmp",
+    "PIL",
+]

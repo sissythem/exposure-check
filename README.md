@@ -2,9 +2,10 @@
 
 **Check what your files and your draft give away about a source, before you publish.**
 
-Status: early build. The command reads a draft with a local model you name, and reports details
-that could narrow down a source. No model has passed our tests for a default yet: the best one
-missed about a third of the details. No file is checked yet: each one is listed as not checked. Do
+Status: early build. The command lists what the metadata of JPEG, PNG, TIFF and WebP images gives
+away. It also reads a draft with a local model you name, and reports details that could narrow down
+a source. No model has passed our tests for a default yet: the best one missed about a third of the
+details. PDFs and Office files are listed as not checked, and so is a search for printer dots. Do
 not rely on it.
 
 exposure-check will be a command-line tool that reads the photos, scans, PDFs and Office files
@@ -26,12 +27,13 @@ You need [uv](https://docs.astral.sh/uv/) 0.14. It installs Python 3.14 if you d
 ```sh
 git clone https://github.com/sissythem/exposure-check.git
 cd exposure-check
-uv run --locked exposure-check --draft examples/draft.md --no-draft-read
+uv run --locked exposure-check examples/photo.jpg --draft examples/draft.md --no-draft-read
 ```
 
-This needs no model. It shows the report's form, with the draft listed as not checked. To have the
-draft read, start [Ollama](https://ollama.com), pull a model and name it. This one is only an
-example. What it finds is no guarantee, and two runs on the same draft may differ slightly:
+This needs no model. It shows what an invented photo gives away, and lists the draft as not
+checked. To have the draft read, start [Ollama](https://ollama.com), pull a model and name it. This
+one is only an example. What it finds is no guarantee, and two runs on the same draft may differ
+slightly:
 
 ```sh
 ollama pull qwen3:4b
@@ -40,14 +42,34 @@ uv run --locked exposure-check --draft examples/draft.md --model qwen3:4b
 
 Name the files going out with the story too, such as `photo.jpg memo.pdf`, and give a scan of a
 printed page as `--scan FILE`. `--json` prints the same report as JSON. The report goes to standard
-output only, and it holds passages of your draft, so take care where you redirect it.
+output only. It holds passages of your draft and values from your files, such as names and
+positions, so take care where you redirect it.
 
-| Exit code | Meaning                                                             |
-| --------- | ------------------------------------------------------------------- |
-| 0         | Everything was checked and nothing was found; this is no clearance  |
-| 1         | Something was found                                                 |
-| 2         | Something was not checked, the options were wrong or the run failed |
-| 3         | Something was found and something was not checked                    |
+### What is read in an image
+
+EXIF with GPS, XMP, PNG texts, JPEG comments, and thumbnails and other pictures inside the file,
+with their own metadata. The pixels are not looked at. These parts are recognised but not read, and
+are listed as not checked where an image has them:
+
+- camera maker notes, colour profiles, and IPTC and other Photoshop data;
+- C2PA content credentials;
+- XMP that is split over several parts of a JPEG, or has a document type;
+- a part that is too large, and pictures and fields past the limits;
+- data in EXIF that no field points to, and data after the end of the image.
+
+A field this version does not know, or whose value it did not expect, is named and listed as not
+checked too. So most photos straight from a camera give exit code 3.
+
+Some hidden data is not noticed at all, such as data in a TIFF file that nothing in the file points
+to. An image with it can still give exit code 0. The [overview](design/overview.md#known-gaps) lists
+what we know of.
+
+| Exit code | Meaning                                                                             |
+| --------- | ----------------------------------------------------------------------------------- |
+| 0         | Nothing was found, and no part we noticed was left unchecked; this is no clearance  |
+| 1         | Something was found                                                                 |
+| 2         | Something was not checked, the options were wrong or the run failed                 |
+| 3         | Something was found and something was not checked                                   |
 
 Ctrl-C and other signals that stop the run give codes above 3; Ctrl-C gives 130. A script should
 compare the whole code, and treat any code other than 0 to 3 as a run that broke.
@@ -105,10 +127,11 @@ This runs, in order:
 - pyright in strict mode, over every Python file in the repository;
 - a check that every `pyright: ignore` and `noqa` names its rule and gives a reason, and that no
   comment turns a check off in any other way;
-- import-linter: the core may not import the adapters, the command line, typer, click, the file
-  and network libraries, or the standard library's `socket`, `ssl`, `http`, `urllib` and
-  `subprocess`. `open()` and `__import__` need no import, so review holds those. The shipped
-  package may not import the `dev` command;
+- import-linter: the command line and the module that starts the worker processes may not import
+  Pillow, defusedxml or the code that reads files with them. The core may not import the adapters,
+  the command line, typer, click, the file and network libraries, or the standard library's `socket`,
+  `ssl`, `http`, `urllib` and `subprocess`. `open()` and `__import__` need no import, so review
+  holds those. The shipped package may not import the `dev` command;
 - pytest, with sockets turned off.
 
 Every step runs even if an earlier one fails. Then the failed steps are listed and the command

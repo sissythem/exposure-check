@@ -144,20 +144,20 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 
 ## Current state
 
-| Piece                         | State     | PR |
-| ----------------------------- | --------- | -- |
-| 1. Tooling                    | done      | #2 |
-| 2. Draft proposals in core    | done      | #3 |
-| 3. Ollama adapter             | done      | #4 |
-| 3b. Whitespace in passages    | done      | #5 |
-| 4. Draft evals                | done      | #6 |
-| 4b. The default model         | planned   |    |
-| 5. Report and command line    | done      | #8 |
-| 6. Worker processes           | in review | #9 |
-| 7. Images                     | planned   |    |
-| 8. Office properties          | planned   |    |
-| 9. Word revisions             | planned   |    |
-| 10. PDF metadata              | planned   |    |
-| 11. PDF saved more than once  | planned   |    |
-| 12. C2PA                      | planned   |    |
-| 13. Printer dots              | planned   |    |
+| Piece                         | State     | PR  |
+| ----------------------------- | --------- | --- |
+| 1. Tooling                    | done      | #2  |
+| 2. Draft proposals in core    | done      | #3  |
+| 3. Ollama adapter             | done      | #4  |
+| 3b. Whitespace in passages    | done      | #5  |
+| 4. Draft evals                | done      | #6  |
+| 4b. The default model         | planned   |     |
+| 5. Report and command line    | done      | #8  |
+| 6. Worker processes           | done      | #9  |
+| 7. Images                     | in review | #10 |
+| 8. Office properties          | planned   |     |
+| 9. Word revisions             | planned   |     |
+| 10. PDF metadata              | planned   |     |
+| 11. PDF saved more than once  | planned   |     |
+| 12. C2PA                      | planned   |     |
+| 13. Printer dots              | planned   |     |

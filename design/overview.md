@@ -134,7 +134,7 @@ become a leak or a way in:
 flowchart LR
   CLI[Command line] --> W[Worker process per file]
   W --> D[Detect file type by content]
-  D --> I1[Image inspector: Pillow]
+  D --> I1[Image inspector: our own walk, Pillow, defusedxml]
   D --> I2[Office inspector: zipfile and defusedxml]
   D --> I3[PDF inspector: pikepdf]
   D --> I4[C2PA inspector: c2pa-python, offline]
@@ -153,7 +153,9 @@ flowchart LR
   hostile file may have taken the worker over. A worker that hangs, crashes, runs out of memory or
   gives an unusable result leaves its file not checked, with the reason, and the next file is read.
 - **Inspectors** read one kind of file and return observations: plain facts such as "XMP field
-  `dc:creator` is set" with its value and where it was found. They decide nothing.
+  `dc:creator` is set" with its value and where it was found. They decide nothing. They also say what
+  they saw and did not read. The image inspector finds every block of metadata itself, because an
+  image library leaves out what it does not need to show the picture.
 - **The draft reader** splits the draft at paragraphs into chunks that fit the model's context,
   each overlapping the one before by a paragraph (or a line, or a sentence, where paragraphs are
   long). It sends each one wrapped in `<draft>` tags with
@@ -163,19 +165,20 @@ flowchart LR
   text cannot act; it can still hide a detail or spoil a chunk, which is why a failed chunk counts
   as not checked. A draft that could not be sent at all (an empty draft, no server, a missing,
   cloud or remote model) is reported as not checked, never as a draft with nothing found.
-- **The core** is plain Python over data, with no I/O. Its rules turn observations into findings,
-  and it checks each model proposal before showing it. What code can check, it decides: every
-  passage must appear in the draft exactly, except that any run of whitespace matches any other
-  (code finds where, and shows the draft's own text), and the category must be in a
-  fixed table. What code cannot check is whether the passage really narrows down a source; that
-  stays the model's suggestion, so every draft finding has the same advisory level and is shown
-  with the category's own description, written by us, not the model's wording. Proposals that
-  fail a check are counted in the report by reason, never dropped quietly. Nothing the tool
-  prints calls a file or draft safe.
-- **The report** lists findings by file, then anything that could not be checked and why. The
-  exit code adds up: 1 when something was found, 2 when anything could not be checked, so 3 means
-  both and 0 means everything was checked and nothing found. A run that breaks exits 2, never 1.
-  A file the tool cannot read is never reported as clean.
+- **The core** is plain Python over data, with no I/O. Its rules turn observations into findings
+  with a strict table: each field has one of our categories or is known to be harmless, and any
+  other is reported as unknown and not checked. The core also checks each model proposal before
+  showing it. What code can check, it decides: every passage must appear in the draft exactly,
+  except that any run of whitespace matches any other (code finds where, and shows the draft's own
+  text), and the category must be in a fixed table. What code cannot check is whether the passage
+  really narrows down a source; that stays the model's suggestion, so every draft finding has the
+  same advisory level and is shown with the category's own description, written by us, not the
+  model's wording. Proposals that fail a check are counted in the report by reason, never dropped
+  quietly. Nothing the tool prints calls a file or draft safe.
+- **The report** lists findings by file, then anything that could not be checked and why. The exit
+  code adds up: 1 when something was found, 2 when anything could not be checked, so 3 means both
+  and 0 means nothing was found and no part we noticed was left unchecked. A run that breaks exits
+  2, never 1. A file the tool cannot read is never reported as clean.
 
 ## The local model
 
@@ -205,6 +208,20 @@ before the run.
 - **Two runs on the same draft may differ,** even at temperature 0. With qwen3:4b, a finding or a
   passage came and went between runs, partly depending on whether Ollama had just loaded the model
   (`design/decisions.md`, "a repeated read can differ, even at temperature 0").
+- **Some metadata in images is named, not read:** camera maker notes, IPTC and other Photoshop data,
+  colour profiles, XMP that is split, has a document type or is too large, and fields that are not
+  in our table. The report lists each as not checked.
+- **Some data in images is not noticed,** and an image with it can still exit with code 0:
+  - in a TIFF file, data that nothing in the file points to, and metadata inside picture data that
+    is compressed in another way than JPEG, such as WebP or JPEG 2000;
+  - in EXIF, up to four stray bytes in a row, and the unused bytes of a tag with a short value. If
+    the EXIF also has maker notes or is damaged, other data that no field points to is not named,
+    though the file is then listed as not checked anyway;
+  - a number that means something in a field for a setting, such as a telephone number as a rating;
+  - text written into a table about the pixels that still has a size or shape the format allows, such
+    as a palette or a histogram;
+  - an address in XMP that is declared and then not used;
+  - anything hidden in the pixels or in their compressed data.
 - **No image or audio understanding.** Faces, reflections, landmarks, screen contents and voices
   are not checked.
 - **Printer dots need a good scan, DEDA, and the journalist to say which images are scans.**
@@ -234,15 +251,17 @@ before the run.
 
 ## Where we are
 
-The first slice is being built. The command reads a draft with the model named by `--model` and
+The first slice is being built. The command reads the metadata of JPEG, PNG, TIFF and WebP images
+(piece 7): `adapters/images.py` and the modules it uses find and decode it, and `core/rules.py` says
+what each field gives away. The command also reads a draft with the model named by `--model` and
 prints the report as text or JSON (piece 5, `core/report.py` and `render.py`). Behind it, the Ollama
 adapter (piece 3, `adapters/ollama.py`) splits the draft into chunks and sends each to the model,
 and the core checks what the model proposes against the draft (piece 2, `core/draft.py`).
 
-No file is checked yet. The command opens each one safely (`adapters/files.py`) and hands it to a
-worker process with limits (piece 6, `adapters/supervisor.py` and `adapters/worker.py`). The worker
-tells the file's type from its first bytes, and the report lists the file as not checked. The
-inspectors, which will run in the same worker, come in later pieces.
+The command opens each file safely (`adapters/files.py`) and hands it to a worker process with limits
+(piece 6, `adapters/supervisor.py` and `adapters/worker.py`). The worker tells the file's type from
+its first bytes and runs the inspector for that type. Only images have one so far: the report lists
+any other file as not checked. The other inspectors come in later pieces.
 
 `dev eval-draft` (piece 4) scores the draft read on the invented drafts in `evals/` against gates
 set before any held-back run. None of the four small models tried passes: the best finds 68% of the

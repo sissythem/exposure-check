@@ -24,7 +24,15 @@ from exposure_check.core.draft_read import (
     NotCheckedReason,
     RefusalReason,
 )
-from exposure_check.core.file_read import FileRead
+from exposure_check.core.file_read import (
+    FileRead,
+    Inspection,
+    MetadataKind,
+    Observation,
+    ReadGap,
+    text_value,
+)
+from exposure_check.core.file_type import FileType
 from exposure_check.core.report import ReadFailure
 from exposure_check.core.wording import (
     DRAFT_READ_IS_ADVISORY,
@@ -122,7 +130,7 @@ def test_help_describes_the_command_and_its_exit_codes() -> None:
 
     assert exit_code == 0
     assert "Usage: exposure-check [OPTIONS] [FILE]..." in output
-    assert "it cannot" in output
+    assert "the metadata of JPEG, PNG, TIFF and WebP" in output
     assert "2: something was not checked." in output
 
 
@@ -395,8 +403,8 @@ def test_a_missing_file_does_not_stop_the_others(pdf: str) -> None:
 # Written out, not taken from the code, so a change of meaning is seen here.
 READ_FAILURES = {
     ReadFailure.TIMED_OUT: "reading it took more than 60 seconds, so it was stopped.",
-    ReadFailure.OUT_OF_MEMORY: "reading it needed more than the 2 GiB of memory allowed,"
-    " so it was stopped.",
+    ReadFailure.OUT_OF_MEMORY: "reading it ran out of memory, so it was stopped.",
+    ReadFailure.DISK_FAILED: "the disk or drive it is on gave an error while it was being read.",
     ReadFailure.CRASHED: "the separate process reading it stopped unexpectedly.",
     ReadFailure.UNUSABLE_RESULT: "the separate process reading it gave a result"
     " that could not be used.",
@@ -426,6 +434,135 @@ def test_a_file_that_was_not_read_says_why_and_a_scan_still_lists_its_dots(
     (file,) = report["files"]
     assert file["type"] is None
     assert file["not_checked"][0] == {"reason": failure, "message": READ_FAILURES[failure]}
+
+
+def test_the_example_photo_gives_what_its_readme_shows_and_exits_1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(EXAMPLES.parent)
+    readme = (EXAMPLES / "README.md").read_text(encoding="utf-8")
+
+    exit_code, output = _run("examples/photo.jpg")
+
+    assert exit_code == 1
+    assert f"```text\n{output}```\n" in readme
+
+
+# An image of one pixel, with no more than a PNG must have.
+PLAIN_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55"
+    "0000000a49444154789c636000000002000148afa4710000000049454e44ae426082"
+)
+
+
+def test_an_image_with_no_metadata_exits_0_and_is_no_clearance(tmp_path: Path) -> None:
+    path = tmp_path / "plain.png"
+    path.write_bytes(PLAIN_PNG)
+
+    exit_code, output = _run(str(path))
+
+    assert exit_code == 0
+    assert output == (
+        f"{path} (PNG image)\n  Nothing was found in what was checked.\n\n{NOT_A_CLEARANCE}\n"
+    )
+
+
+@pytest.fixture
+def inspected(monkeypatch: pytest.MonkeyPatch) -> Callable[[Inspection], None]:
+    """Make the worker return a given inspection of a JPEG."""
+
+    def install(inspection: Inspection) -> None:
+        def read_file(_: BinaryIO) -> FileRead:
+            return FileRead(FileType.JPEG, inspection)
+
+        monkeypatch.setattr(supervisor, "read_file", read_file)
+
+    return install
+
+
+# Written out, not taken from the code, so a change of meaning is seen here.
+READ_GAPS = {
+    ReadGap.DAMAGED: "the image is damaged or ends early,"
+    " so some of its metadata could not be read.",
+    ReadGap.MAKER_NOTES: "it has notes in the camera maker's own format,"
+    " which this version cannot read.",
+    ReadGap.PHOTOSHOP_DATA: "it has IPTC or other Photoshop data, which this version cannot read.",
+    ReadGap.COLOUR_PROFILE: "it has a colour profile, which can name a device."
+    " This version cannot read it.",
+    ReadGap.SPLIT_XMP: "it has XMP metadata split over several parts,"
+    " which this version cannot read.",
+    ReadGap.REFUSED_XMP: "its XMP metadata has a document type, which can hide text,"
+    " so it was not read.",
+    ReadGap.CONTENT_CREDENTIALS: "it has C2PA content credentials, or a link to them,"
+    " which this version cannot read yet.",
+    ReadGap.TOO_LARGE_PART: "a part of its metadata is larger than this version reads.",
+    ReadGap.TOO_MANY_PICTURES: "it holds more pictures than this version reads,"
+    " so the rest were not read.",
+    ReadGap.TOO_MUCH_METADATA: "it has more metadata than this version reads,"
+    " so the rest was not read.",
+    ReadGap.UNUSED_DATA: "its EXIF holds data that no field points to,"
+    " which this version cannot read.",
+    ReadGap.DATA_AFTER_END: "it has data after the end of the image,"
+    " which this version cannot read.",
+}
+
+
+@pytest.mark.parametrize("gap", ReadGap)
+def test_a_part_of_an_image_that_was_not_read_is_named_and_keeps_the_findings(
+    gap: ReadGap, inspected: Callable[[Inspection], None], pdf: str
+) -> None:
+    owner = Observation(MetadataKind.EXIF, "CameraOwnerName", text_value(SENTINEL))
+
+    inspected(Inspection((), (gap,)))
+    exit_code, output = _run(pdf)
+    _, report = _run_json(pdf)
+    inspected(Inspection((owner,), (gap,)))
+    with_a_finding, found = _run(pdf)
+
+    # Damage can hide the one thing there was to find.
+    is_damaged = gap is ReadGap.DAMAGED
+    assert exit_code == 2
+    assert f"  Not checked: {READ_GAPS[gap]}\n" in output
+    assert ("Nothing was found" in output) is not is_damaged
+    assert ("findings" in report["files"][0]) is not is_damaged
+    assert report["files"][0]["not_checked"] == [{"reason": gap, "message": READ_GAPS[gap]}]
+    assert with_a_finding == 3
+    assert SENTINEL in found
+    assert "Nothing was found" not in found
+
+
+def test_a_field_we_do_not_know_is_named_without_its_value_and_exits_2(
+    inspected: Callable[[Inspection], None], pdf: str
+) -> None:
+    fields = [
+        Observation(MetadataKind.EXIF, "0xc4a5", text_value(SENTINEL)),
+        Observation(MetadataKind.XMP, "{http://example.org/q/}Tag", text_value(SENTINEL)),
+    ]
+    inspected(Inspection(tuple(fields), ()))
+
+    exit_code, output = _run(pdf)
+    _, report = _run_json(pdf)
+
+    assert exit_code == 2
+    assert (
+        "  Nothing was found in what was checked.\n"
+        "  Not checked: 2 metadata fields this version does not know,"
+        " or whose value it did not expect:"
+        " EXIF 0xc4a5, XMP {http://example.org/q/}Tag.\n"
+    ) in output
+    assert SENTINEL not in output
+    assert report["files"][0]["not_checked"] == [
+        {
+            "reason": "unknown_fields",
+            "message": "2 metadata fields this version does not know,"
+            " or whose value it did not expect.",
+            "total_fields": 2,
+            "fields": [
+                {"kind": "exif", "field": "0xc4a5"},
+                {"kind": "xmp", "field": "{http://example.org/q/}Tag"},
+            ],
+        }
+    ]
 
 
 @pytest.mark.usefixtures("time_limit")
@@ -518,8 +655,8 @@ def test_ctrl_c_while_a_worker_hangs_exits_130_and_leaves_no_process(tmp_path: P
 
 
 def test_a_path_given_twice_is_reported_once_with_its_scan(pdf: str, tmp_path: Path) -> None:
-    other = tmp_path / "page.png"
-    other.write_bytes(b"\x89PNG\r\n\x1a\n")
+    other = tmp_path / "page.docx"
+    other.write_bytes(b"PK\x03\x04")
 
     exit_code, report = _run_json(pdf, pdf, "--scan", str(other), "--scan", pdf)
 
@@ -605,14 +742,15 @@ def test_a_run_creates_no_file_and_changes_no_input(
 ) -> None:
     (tmp_path / "draft.md").write_bytes(b"The four-person compliance team.\r\n")
     (tmp_path / "memo.pdf").write_bytes(b"%PDF-1.7\n")
-    (tmp_path / "scan.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (tmp_path / "scan.jpg").write_bytes((EXAMPLES / "photo.jpg").read_bytes())
     monkeypatch.chdir(tmp_path)
     serve(FOUND_TEAM)
     before = {path: path.read_bytes() for path in tmp_path.rglob("*")}
 
-    exit_code, _ = _run("memo.pdf", "--scan", "scan.png", "--draft", "draft.md", *MODEL)
+    exit_code, output = _run("memo.pdf", "--scan", "scan.jpg", "--draft", "draft.md", *MODEL)
 
     assert exit_code == 3
+    assert SENTINEL in output
     assert {path: path.read_bytes() for path in tmp_path.rglob("*")} == before
 
 

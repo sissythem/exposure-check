@@ -138,12 +138,12 @@ def main(  # noqa: PLR0913 # one parameter for each option of the command
 ) -> None:
     """Check the files and the draft of a story for details that could expose a source.
 
-    This version reads the draft only. It names a file's type, but it cannot
-    check any file yet, and the report says so.
+    This version reads the draft, and the metadata of JPEG, PNG, TIFF and WebP
+    images. It cannot check other files yet, and the report says so.
 
     Exit codes, which add up:
 
-    0: everything was checked and nothing was found, which is not a clearance.
+    0: nothing was found and no part we noticed was left unchecked; not a clearance.
 
     1: something was found.
 

@@ -1265,3 +1265,163 @@ is read up to 1 MiB and decoded by Python. The whole text has to reach the main 
 because that process sends it to the model.
 
 **Rules out:** any richer draft format, such as Word, being parsed in the main process.
+
+## 2026-12-24: our own code finds an image's metadata, Pillow decodes the EXIF
+
+**Chosen:** our own code walks the segments of a JPEG (`adapters/jpeg_blocks.py`), the chunks of a
+PNG or a WebP file (`adapters/image_blocks.py`) and the directories of EXIF and TIFF
+(`adapters/exif.py`), and hands out each metadata block. Pillow's `Image.Exif` then decodes
+EXIF and TIFF directories, and defusedxml parses XMP. `Image.open` is not used, so no pixel is
+decoded. This narrows "image metadata through Pillow", whose calls we tried on Pillow 13.0.0 with
+invented images.
+
+**Why:** Pillow is built to show a picture, and leaves things out without saying so:
+
+- With two `Author` texts in a PNG, or two XMP blocks in a JPEG, only the last one is kept.
+- A second photo stored after the first, as phones do for depth and HDR, is not read.
+- Text after a PNG's pixels is found only by decoding the pixels. A PNG that claims 60,000 by 60,000
+  pixels is refused, though its metadata reads fine.
+- One tag with a bad offset makes `Image.open` refuse a whole TIFF. `Image.Exif` skips only that tag,
+  but reports it as nothing more than a Python warning.
+
+A file read this way could be called clean while it names a source.
+
+**A tag that Pillow skips is noticed:** the worker reads the list of tags in each directory itself
+and compares it with what Pillow returned. A tag that is missing makes the file "damaged" below.
+
+**A block about the pixels must have the shape its format gives it.** Text fits in a JPEG segment
+such as DRI (four bytes by the standard) as well as in a comment, and no viewer shows it. One that
+is longer, or not made of whole tables, is named with the unknown fields.
+
+**Data in EXIF that no tag points to** is reported as not checked, for EXIF inside a JPEG, PNG or
+WebP file. Zeros are padding, and up to four other bytes in a row are let through, because Paint.NET
+leaves that many. It is not reported when the EXIF has maker notes or is damaged: maker notes can
+point to data of their own, and both already make the file not checked. In a TIFF file it is not
+noticed at all (`design/overview.md`, known gaps). Of the 78 images with EXIF among those
+installed on the machine this was built on, none is reported; none of them had maker notes.
+
+**JPEG data inside a TIFF** (its tables, and strips or tiles that are JPEG streams) is walked like a
+JPEG file, because each strip can carry comments and EXIF of its own.
+
+**Alternatives:** `Image.open` with `formats` limited to the detected type (the losses above); a
+reader of our own for EXIF values too (more code on hostile input, for types Pillow handles well).
+
+**Dependencies:** Pillow 13.0.0 (MIT-CMU) and defusedxml 0.7.1 (Python Software Foundation licence),
+locked by hash. Neither has code that uses the network. Pillow's wheel carries image libraries under
+permissive licences, and none under the GPL alone. `types-defusedxml` (Apache-2.0) is for pyright only.
+
+**Rules out:** noticing an image whose pixels are damaged. That does not change what its metadata says.
+
+## 2026-12-24: only the worker imports a parser
+
+**Chosen:** the supervisor no longer imports `worker.py`. What the two share, the exit codes, has a
+module of its own. An import-linter contract fails if the command line or the supervisor imports
+Pillow, defusedxml, an inspector or the worker, directly or through another module.
+
+**Why:** loading a native parser in the main process is the first step to using one there.
+
+## 2026-12-24: what an image's findings are
+
+**Chosen:** the worker returns observations: the kind of metadata, the field's name and its value.
+`core/rules.py` looks each one up in a strict table that gives either one of our categories or "known
+to be harmless", such as exposure time. The categories are positions, places, people, contact
+details, serial numbers, devices, software, dates and times, identifiers of a document or photo,
+edit history, file names, free text, and embedded previews. The report shows our description of the
+category, then each field with its value.
+
+- _A position_ is shown as decimal degrees, latitude first. When a part is missing or cannot be
+  used, the parts are shown as the file gives them.
+- _Times_ are shown as written in the file, with no time zone added.
+- _Binary values_ are shown as text where the format says they are text, or where every byte is
+  readable text. Otherwise only their length is shown. A list of more than 20 numbers is shown by its
+  length too.
+- _Numbers_ are shown in full. Rounding could change a serial number.
+- _An empty value_ is no finding: many cameras write a blank owner's name. A field that is not in
+  the table is named even when it is empty, because the name itself can be the message.
+- _A long value_ is cut at 300 characters, and the report says how long it was and to see the file
+  itself for the rest.
+- _Twenty fields_ are shown for each category, with the total. The same field with the same value is
+  shown once, but only when we can see that it is the same: two pictures of one size, two texts that
+  were cut, and two pieces of data of one length are each shown.
+- _Four or more blanks in a row_ are shown as their number. Enough of them could wrap a value onto a
+  new line of the terminal, where it would read like a sentence of ours.
+
+**The names of XMP fields** use our own prefix for each namespace, because a file may bind `dc` to
+anything. A namespace we do not know is shown by its address.
+
+**The embedded preview** is a finding of its own, with its size when it can be read. The description
+says that it can show the picture as it was before cropping or blurring. Its own metadata is read
+too. A picture stored after the first in a JPEG is found in the same way, and so is every picture in
+a TIFF file but the first page: later pages, sub-pictures and embedded JPEGs, whatever their size.
+A first page that says it is a smaller copy of another is reported as well. A TIFF of several
+scanned pages therefore always has a finding. We cannot tell a second page from the picture before
+it was cropped.
+
+**A harmless field is harmless only with the kind of value it is for.** `EXIF Compression` can hold
+a name as well as a number. So the text of such a field must be made of numbers and the words that
+formats and Adobe's programs use for settings (`SETTING_WORDS` in `core/field_tables.py`), and data
+that is not text may be at most four bytes long, except in fields that hold tables. Anything else is
+named with the unknown fields. **What this misses:** a number that means something, such as a
+telephone number in a field for a rating.
+
+**Camera Raw settings are listed one by one** in `core/camera_raw_table.py`, from the names exiv2
+publishes and newer ones from Adobe's programs. Paths, and the names of cameras, lenses, presets and
+looks, have a category. **Alternative:** calling every `crs:` field harmless. That hid a path and a
+camera's name.
+
+## 2026-12-24: an unknown field is named and not checked
+
+**Chosen** (by the owner): a field that is not in the table does not stop the others. The report says
+how many there are and names the first ten, without values, and exit flag 2 is set. The lookup itself
+still raises on an unknown field, and the caller counts it, as with an unknown draft category.
+
+The same goes for blocks we recognise but do not read, each with its own sentence: camera maker
+notes, IPTC and other Photoshop data, colour profiles, XMP that is split over several JPEG segments,
+data in EXIF that no field points to, and data after the end of the image. A segment or chunk we do
+not recognise is named among the unknown fields, and so is a known one that holds more than its
+format allows.
+
+**Why:** any of these can name a person or a device. **Cost:** most photos straight from a camera give
+exit code 3, because of maker notes.
+
+**Alternative:** a note without the flag. A script that reads only the exit code would then not learn
+that something went unread.
+
+## 2026-12-24: C2PA is named as not checked only where it is present
+
+**Chosen** (by the owner): until piece 12, an image is listed as not checked for content credentials
+only when it carries them, or its XMP links to them. An image with no findings and nothing unread
+says "Nothing was found in what was checked." and exits 0.
+
+**Why:** the C2PA specification (2.4) gives each format one place for them: APP11 segments in JPEG,
+the `caBX` chunk in PNG, tag 52545 in TIFF, the `C2PA` chunk in WebP, and `dcterms:provenance` in XMP
+for a link. The walk sees every segment, so it can tell without reading them.
+
+**Alternative:** saying it for every image, which tells the journalist nothing about the one in hand.
+
+## 2026-12-24: damaged images, and limits inside an image
+
+**Chosen:**
+
+- _A damaged image_ keeps the findings read before the damage, and is listed as not checked because
+  it is damaged or ends early. It never says that nothing was found. A thumbnail without a length
+  and a WebP file without a picture count as damaged.
+- _A disk that fails while the worker reads_ has its own reason and exit code, so it reads neither as
+  a damaged file nor as a crash. Pillow raises `OSError` for bad data too, so the worker marks errors
+  from the file itself with a type of its own.
+- _Several pictures in one file_ are all read, up to 100: the pages of a TIFF and photos stored after
+  the first in a JPEG. Past that, the rest is listed as not checked.
+- _Compressed PNG text_ is unpacked to at most 1 MiB for each text and 8 MiB in all. XMP with a
+  document type is refused, and with it every entity.
+- _A large block_ is not read: over 4 MiB of XMP (16 MiB in all), or 16 MiB of anything else.
+  Parsing XMP takes several times its size in memory. At most 65,536 tags are read in one image.
+- _A namespace address in XMP_ of over 300 characters stops the reading of that XMP, and what came
+  before is kept. The parser writes the whole address in front of every name, so 3 MB of XMP could
+  use up the memory.
+- _Tags that share one value_ could make a 16 MB file take 48 seconds, so what our code reads from
+  one TIFF or EXIF block may be 1 MiB more than its size. Past that, it counts as damaged.
+- _Too much metadata_ for the 1 MiB result is cut off in the worker. What fits is reported and the
+  rest is listed as not checked, so a flood of fields cannot hide the finding before it.
+
+**The out-of-memory sentence** is now "reading it ran out of memory, so it was stopped." (approved by
+the owner). Windows has no 2 GiB limit, which the old one named.

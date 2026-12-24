@@ -3,6 +3,43 @@
 Each part of exposure-check adds an invented example here, with the one command that shows its
 output. Every person, place and device in these files is made up.
 
+## The metadata of an image
+
+```sh
+uv run --locked exposure-check examples/photo.jpg
+```
+
+`photo.jpg` is a drawing with the metadata a camera would write, all of it invented. This needs no
+model. It exits with code 1, because something was found and nothing was listed as not
+checked:
+
+```text
+examples/photo.jpg (JPEG image)
+  Found: Gives a position on the map.
+    GPS position: 56.25, 3.5
+  Found: Names or describes a person or an organisation.
+    EXIF CameraOwnerName: "Zebedee Quorn"
+  Found: Gives a serial number, which is the same in every photo from that camera or lens.
+    EXIF BodySerialNumber: "INV-0001"
+  Found: Names a device, such as a camera, a lens, a phone or a computer.
+    EXIF Make: "Inventar"
+    EXIF Model: "Quornflex 3"
+  Found: Names the software that made or changed the file.
+    EXIF Software: "Inventoshop 4.1"
+  Found: Gives a date, a time or a time zone.
+    EXIF DateTime: "2026:12:24 10:15:00"
+    EXIF DateTimeOriginal: "2026:12:24 09:41:07"
+  Found: Holds another picture, which can show the image as it was before it was cropped or blurred.
+    Thumbnail in EXIF: 40 by 30 pixels
+
+A run with no findings is not a clearance: these files and this text may still expose a source.
+```
+
+A photo straight from a camera usually exits with code 3. It also has parts this version cannot
+read, such as the camera maker's own notes, and the report lists each of them as not checked.
+
+`uv run --locked python tests/adapters/image_files.py examples/photo.jpg` makes the picture again.
+
 ## The report
 
 ```sh
@@ -34,19 +71,30 @@ model.
 
 ### The report as JSON
 
-Add `--json` to either command. The fields are:
+Add `--json` to any of these commands. The fields are:
 
 - `schema_version`: 1. It goes up when a field is removed, renamed or changes meaning.
-- `files`: for each file its `path`, its `type` (or null when it is not known) and `not_checked`, a
-  list of `reason` and `message`.
+- `files`: for each file its `path`, its `type` (or null when it is not known), its `findings` and
+  `not_checked`, a list of `reason` and `message`. The reason `unknown_fields` is also given for a
+  known field whose value was not what it is for. It has `total_fields` and the first ten `fields`,
+  each with its `kind` and its name as `field`.
+- `findings` of a file: left out when nothing was found and the file was not inspected or is
+  damaged. An empty list means that nothing was found in what was checked. Each finding has a
+  `category`, its `description`, `total_fields` and the first twenty `fields`. A field has its `kind`
+  (such as `exif`), its name as `field`, its `value`, the `form` of the value and its `full_length`:
+  - `text`: up to 300 characters, and `full_length` counts all of them;
+  - `numbers`: numbers separated by commas, such as a position;
+  - `pixels`: a width and a height, such as `40x30`;
+  - `bytes`: data that is not text. `value` is null and `full_length` counts the bytes, or
+    is 0 for a picture whose size is not known.
 - `draft`: null when no draft was given. Otherwise its `path`, whether it was `sent` to the
   model, and `not_checked`. Only a draft that was sent has the other fields: `part_count`,
   `findings` and `suggestions_not_kept`. In `not_checked`, each item then names its `part`,
   counted from 1.
-- `findings`: left out when nothing was found and no part was checked in full. An empty list means
-  that nothing was found in what was checked. Each finding has a `category`, its `description` and
-  its `passages`. A passage has its `text`, the `line` of each of its first ten `places`, and
-  `total_places`.
+- `findings` of the draft: left out when nothing was found and no part was checked in full. An
+  empty list means that nothing was found in what was checked. Each finding has a `category`, its
+  `description` and its `passages`. A passage has its `text`, the `line` of each of its first ten
+  `places`, and `total_places`.
 - `notes`: the sentences that end the text report.
 
 ## The check of the model's proposals about a draft
