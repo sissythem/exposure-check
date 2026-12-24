@@ -905,3 +905,36 @@ recall or wrong-flag gate on the development set; that gap is for the held-back 
 
 **Costs:** the filled prompt is 814 tokens with qwen3:4b's template, up from 656, inside the 1,024
 the chunk size allows for it.
+
+## 2026-12-24: two scoring rules tightened, still before any held-back run
+
+A review of the scoring found two faults in the entry "the gates for the default model, set before
+any held-back run". No model has read a held-back draft. The thresholds do not change.
+
+**A passage at more than 3 places counts for nothing.** When scoring, a passage of a kept finding
+that appears at more than 3 places in the draft is left out: it finds no concern and touches no
+decoy. A finding with no other passage overlaps no concern, so it is a wrong flag.
+
+**Why:** a kept finding shows every place its passages appear, and the first rule let any of them
+find a concern. One proposal quoting "the", "said", "they", "a" and "in" would have found 85 of the
+87 development concerns, for a handful of wrong flags at most. Each span in the development answers
+appears once or twice in its draft, so 3 leaves room for a detail that is repeated and shuts out
+common words. This can only lower a model's recall. It changes the scoring, not what the tool shows.
+
+**What the answer files mark is the same for every draft.** Each of the source's own quoted
+sentences is either marked or left out for a reason that holds in every file:
+
+- a quote that carries a detail in one of the six categories, or wording that could be matched to
+  one person, is a concern of its own, so it adds to the number of concerns to be found;
+- the rest of a sentence already marked, or the same detail said again, is another span of the
+  concern it belongs to;
+- a quote that anyone affected could have said stays unmarked, and flagging it is a wrong flag.
+
+**Why:** the files marked some of a source's quotes and not others like them, so the same flag could
+be right in one draft and wrong in the next. The files are corrected in both sets by their author,
+who has not seen any model's findings. The review was prompted by wrong flags seen on two
+development drafts, so the development figures measured before this entry are not comparable with
+later ones, and the entry about the prompt gives new ones.
+
+**After this**, the held-back answers and the scoring are fixed. An error found in either after a
+model has read the held-back drafts is reported beside the results, not corrected in them.
