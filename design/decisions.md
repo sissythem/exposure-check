@@ -1265,3 +1265,114 @@ is read up to 1 MiB and decoded by Python. The whole text has to reach the main 
 because that process sends it to the model.
 
 **Rules out:** any richer draft format, such as Word, being parsed in the main process.
+
+## 2026-12-24: our own code finds an image's metadata, Pillow decodes the EXIF
+
+**Chosen:** `adapters/image_blocks.py` walks the segments of a JPEG, the chunks of a PNG or a WebP
+file and the pages of a TIFF, and hands out each metadata block. Pillow's `Image.Exif` then decodes
+EXIF and TIFF directories, and defusedxml parses XMP. `Image.open` is not used, so no pixel is
+decoded. This narrows "image metadata through Pillow", whose calls we tried on Pillow 13.0.0 with
+invented images.
+
+**Why:** Pillow is built to show a picture, and leaves things out without saying so:
+
+- With two `Author` texts in a PNG, or two XMP blocks in a JPEG, only the last one is kept.
+- A second photo stored after the first, as phones do for depth and HDR, is not read.
+- Text after a PNG's pixels is found only by decoding the pixels. A PNG that claims 60,000 by 60,000
+  pixels is refused, though its metadata reads fine.
+- One tag with a bad offset makes `Image.open` refuse a whole TIFF. `Image.Exif` skips only that tag,
+  but reports it as nothing more than a Python warning.
+
+A file read this way could be called clean while it names a source.
+
+**A tag that Pillow skips is noticed:** the worker reads the list of tags in each directory itself
+and compares it with what Pillow returned. A tag that is missing makes the file "damaged" below.
+
+**Alternatives:** `Image.open` with `formats` limited to the detected type (the losses above); a
+reader of our own for EXIF values too (more code on hostile input, for types Pillow handles well).
+
+**Dependencies:** Pillow 13.0.0 (MIT-CMU) and defusedxml 0.7.1 (Python Software Foundation licence),
+locked by hash. Neither has code that uses the network. Pillow's wheel carries image libraries under
+permissive licences, and none under the GPL alone. `types-defusedxml` (Apache-2.0) is for pyright only.
+
+**Rules out:** noticing an image whose pixels are damaged. That does not change what its metadata says.
+
+## 2026-12-24: only the worker imports a parser
+
+**Chosen:** the supervisor no longer imports `worker.py`. What the two share, the exit codes, has a
+module of its own. An import-linter contract fails if the command line or the supervisor imports
+Pillow, defusedxml, an inspector or the worker, directly or through another module.
+
+**Why:** loading a native parser in the main process is the first step to using one there.
+
+## 2026-12-24: what an image's findings are
+
+**Chosen:** the worker returns observations: the kind of metadata, the field's name and its value.
+`core/rules.py` looks each one up in a strict table that gives either one of our categories or "known
+to be harmless", such as exposure time. The categories are positions, places, people, contact
+details, serial numbers, devices, software, dates and times, identifiers of a document or photo,
+edit history, file names, free text, and embedded previews. The report shows our description of the
+category, then each field with its value.
+
+- _A position_ is shown as decimal degrees, latitude first. When a part is missing or cannot be
+  used, the parts are shown as the file gives them.
+- _Times_ are shown as written in the file, with no time zone added.
+- _Binary values_ are shown as text where the format says they are text. Otherwise only their length
+  is shown.
+- _An empty value_ is no finding: many cameras write a blank owner's name.
+- _A long value_ is cut at 300 characters, and the report says how long it was.
+- _Twenty fields_ are shown for each category, with the total. The same field with the same value is
+  shown once.
+
+**The names of XMP fields** use our own prefix for each namespace, because a file may bind `dc` to
+anything. A namespace we do not know is shown by its address.
+
+**The embedded preview** is a finding of its own, with its size when it can be read. The description
+says that it can show the picture as it was before cropping or blurring. Its own metadata is read too.
+
+## 2026-12-24: an unknown field is named and not checked
+
+**Chosen** (by the owner): a field that is not in the table does not stop the others. The report says
+how many there are and names the first ten, without values, and exit flag 2 is set. The lookup itself
+still raises on an unknown field, and the caller counts it, as with an unknown draft category.
+
+The same goes for blocks we recognise but do not read, each with its own sentence: camera maker
+notes, IPTC and other Photoshop data, colour profiles, XMP that is split over several JPEG segments,
+and data after the end of the image.
+
+**Why:** any of these can name a person or a device. **Cost:** most photos straight from a camera give
+exit code 3, because of maker notes.
+
+**Alternative:** a note without the flag. A script that reads only the exit code would then not learn
+that something went unread.
+
+## 2026-12-24: C2PA is named as not checked only where it is present
+
+**Chosen** (by the owner): until piece 12, an image is listed as not checked for content credentials
+only when it carries them, or its XMP links to them. An image with no findings and nothing unread
+says "Nothing was found in what was checked." and exits 0.
+
+**Why:** the C2PA specification (2.4) gives each format one place for them: APP11 segments in JPEG,
+the `caBX` chunk in PNG, tag 52545 in TIFF, the `C2PA` chunk in WebP, and `dcterms:provenance` in XMP
+for a link. The walk sees every segment, so it can tell without reading them.
+
+**Alternative:** saying it for every image, which tells the journalist nothing about the one in hand.
+
+## 2026-12-24: damaged images, and limits inside an image
+
+**Chosen:**
+
+- _A damaged image_ keeps the findings read before the damage, and is listed as not checked because
+  it is damaged or ends early. It never says that nothing was found.
+- _A disk that fails while the worker reads_ has its own reason and exit code, so it reads neither as
+  a damaged file nor as a crash. Pillow raises `OSError` for bad data too, so the worker marks errors
+  from the file itself with a type of its own.
+- _Several pictures in one file_ are all read, up to 100: the pages of a TIFF and photos stored after
+  the first in a JPEG. Past that, the rest is listed as not checked.
+- _Compressed PNG text_ is unpacked to at most 1 MiB for each text and 8 MiB in all. XMP with a
+  document type is refused, and with it every entity.
+- _Too much metadata_ for the 1 MiB result is cut off in the worker. What fits is reported and the
+  rest is listed as not checked, so a flood of fields cannot hide the finding before it.
+
+**The out-of-memory sentence** is now "reading it ran out of memory, so it was stopped." (approved by
+the owner). Windows has no 2 GiB limit, which the old one named.

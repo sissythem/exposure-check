@@ -7,7 +7,9 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
+    "defusedxml>=0.7.1",
     "httpx>=0.29.0",
+    "pillow>=13.0.0",
     "typer>=0.29.5",
 ]
 
@@ -26,6 +28,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-socket>=0.8.1",
     "ruff>=0.17.8",
+    "types-defusedxml>=0.7.0.20260504",
     "zizmor>=1.33.1",
 ]
 
