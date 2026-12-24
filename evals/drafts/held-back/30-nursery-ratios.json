@@ -1,0 +1,71 @@
+{
+  "about": "Personal traits that set one nursery worker apart (a qualification, a new job, a part-time pattern) with a public owner and parents as decoys.",
+  "concerns": [
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "the only member of staff at the nursery who holds a qualification in special needs"
+        },
+        {
+          "text": "had been moved out of the baby room on most afternoons to work with older children who needed extra help"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "had been asked to tell the inspector that the extra staff worked there every day"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"She said nobody was asking me to lie, just to be helpful.\""
+        },
+        {
+          "text": "I said I wouldn't lie,"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "started at the nursery in January after moving from a nursery in Peverstone"
+        },
+        {
+          "text": "They work four days a week, with Wednesdays off"
+        },
+        {
+          "text": "the shortfall was worst on Wednesdays, when no other member of staff covered their hours"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had raised the problem with the nursery's owner by email in July"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "The nursery is owned by Pippa Fairweather-Lowe"
+    },
+    {
+      "text": "Parents of children at the nursery"
+    },
+    {
+      "text": "said one father"
+    },
+    {
+      "text": "looks after about 70 children"
+    }
+  ]
+}

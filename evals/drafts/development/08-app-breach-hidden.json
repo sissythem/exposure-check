@@ -1,0 +1,65 @@
+{
+  "about": "Composite access clue (three engineers with administrator rights on one evening rota) and wording from an internal chat, in a wrapped draft; a public chief executive, a regulator and millions of users are decoys.",
+  "concerns": [
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "one of the three engineers\nwith administrator rights to the database where routes are stored"
+        },
+        {
+          "text": "the fault was spotted\nduring the rota's Tuesday shift"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"We fix it\nquietly, we do not write it up, we are not telling them, end of,\""
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had kept a copy of the messages after being told to delete\nthem"
+        },
+        {
+          "text": "at a team meeting on 2 May"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "the small glass meeting room on the second floor that engineers call the\nfishbowl"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had raised the matter with the company's data protection\nofficer in June"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "has about 4 million users"
+    },
+    {
+      "text": "Pacewright's chief executive, Isolde Rennick, founded the company in 2017"
+    },
+    {
+      "text": "The Information Rights Office, the data regulator"
+    },
+    {
+      "text": "Users of the app, which is popular with runners across the region"
+    }
+  ]
+}

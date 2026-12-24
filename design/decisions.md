@@ -747,3 +747,249 @@ this rule against the same prompt.
 
 **Rules out:** looser matching (case, quotes, dashes, Unicode normalisation) without evidence. The
 evals in piece 4 count the proposals lost to each kind of change before any is loosened.
+
+## 2026-12-21: the gates for the default model, set before any held-back run
+
+**Chosen:** a model can become the default only if, on the held-back drafts in
+`evals/drafts/held-back/`, every one of its three runs passes all three gates:
+
+| Gate | Threshold |
+| --- | --- |
+| Recall | at least 70% of expected concerns found |
+| Wrong flags | at most 1 per 1,000 words |
+| Speed | under 60 seconds per 1,000 words |
+
+These are the plan's gates unchanged. They are written down before any model has read a held-back
+draft, and they are not moved after the results are seen. If no model passes, the gap goes back to
+the owner with the numbers.
+
+**A concern is found** in a run when at least one place of at least one passage of a kept finding
+overlaps at least one of the concern's spans by one character or more. The category does not have
+to match: the journalist is shown the draft's own words, and a detail under the wrong one of our
+six descriptions still points at what to change. How often the category matches is printed beside
+recall but not gated. Only kept findings count, never the model's reply or its model errors.
+
+**A wrong flag** is a kept finding (after findings from overlapping chunks are merged) none of
+whose places overlaps any expected concern, or any of whose places overlaps a decoy. A finding that
+touches both a concern and a decoy counts as finding the concern and as one wrong flag: the
+journalist is sent to a real detail and to a harmless one. Each finding counts once, however many
+places its passages have. Answer files are checked before a run: a span that is not in the draft,
+a category not in the table, or a decoy that overlaps a concern stops the command.
+
+**Words** are `len(text.split())` of the draft. Recall is over all concerns in the set; wrong
+flags and speed are over all words in the set.
+
+**Chunks not checked are never "nothing found".** When a draft is refused or any of its chunks is
+not checked, every concern in that draft counts as missed, and its words are left out of the
+wrong-flag denominator, so an unchecked chunk cannot make the rate look lower. Its wrong flags
+still count. Chunks not checked and model errors are printed by reason for every run.
+
+**How the three runs differ.** At temperature 0 the model always takes its likeliest next token,
+so the seed changes nothing and three runs at seeds 0, 1 and 2 would give the same replies. So:
+
+- run 1 uses the settings that ship: temperature 0, seed 0;
+- runs 2 and 3 use temperature 0.3 with seeds 1 and 2.
+
+Runs 2 and 3 stand in for the small differences between one draft and the next: a model whose
+recall holds only on its single likeliest reading is not one to rely on. 0.3 keeps each reply
+close to that reading. The tool keeps shipping temperature 0 and seed 0; the two other settings
+exist only in `dev eval-draft`.
+
+**Combined by the worst run.** Each gate must pass in each run, so the figure judged is the lowest
+recall, the highest wrong-flag rate and the slowest speed of the three. The mean is printed too.
+
+**Speed is measured on the owner's desktop, not a 16 GB laptop.** The plan names a 16 GB laptop.
+The machine available has an NVIDIA GTX 1660 with 6 GB of graphics memory, an AMD Ryzen 5 3600 and
+31 GB of memory. The owner chose to judge the speed gate on this machine with its graphics card,
+to say plainly in the results that it is not a 16 GB laptop, and to record the default as
+provisional on speed until it has been run on such a laptop. Speed is the wall time of each
+`read_draft` call, from before `/api/show` to the combined read, including loading the model when
+Ollama has unloaded it.
+
+**Settings recorded with the default:** the model's digest and licence, `num_ctx`, `num_predict`,
+temperatures and seeds, `think`, and the SHA-256 of the prompt file, which `dev eval-draft`
+prints, so a later change to the prompt shows as a different version.
+
+## 2026-12-21: `dev eval-draft` scores the draft read, and writes nothing
+
+**Chosen:** `uv run --locked dev eval-draft DIRECTORY --model NAME [--model NAME ...] [--details]`
+reads every `NAME.md` in the folder with its `NAME.json`, three times per model with the settings
+of the entry above, through `read_draft`, and prints the scores and the gates to standard output.
+Progress lines go to standard error. It writes no file. The code is in four modules of
+`tools/dev`: `eval_answers.py` parses answer files, `eval_scoring.py` scores reads and judges the
+gates as pure functions, `eval_run.py` loads the folder, times each read and hashes the prompt,
+and `eval_render.py` prints.
+
+- **Exit codes:** 0 when every model passes every gate, 1 when any gate fails, 2 when the folder
+  cannot be used. A script can tell a model that fails from a set that is broken.
+- **Answer files are read strictly**, like the model's reply: a key missing or not allowed, a
+  value of the wrong type, an empty span, a category that `category_for` does not know, a span not
+  in the draft as many times as `occurrence` says, or a decoy that overlaps a concern stops the
+  command with exit 2. The message names the file and the place (`concerns[2].spans[0]`, counted
+  from 0), never a value. Spans are matched exactly, line ends included, with overlapping
+  appearances counted as the core counts them.
+- **Speed** is `time.monotonic` around each `read_draft` call. Over a set where every draft was
+  refused it is near 0 and passes, but recall is then 0 and fails, so no model passes that way.
+- **Every reason is printed, at 0 too:** refusals, chunks not checked, model errors and lost
+  passages by kind. A run then answers whether Ollama's grammar holds to `maxItems` and
+  `maxLength` (piece 3 left this open): a breach would show as `too_many_passages`,
+  `passage_too_long` or `over_proposal_cap` above 0.
+- **`--details`** adds, per draft, each concern missed (the answer file's spans) and each wrong
+  flag (the draft's own text at its passages), never the model's wording.
+
+**Not printed:** the model's digest. Reading it needs a request outside `read_draft`, and the
+command reads drafts only through the adapter that ships. `ollama list` shows it, and it is
+recorded by hand with the default.
+
+## 2026-12-21: `read_draft` takes sampling settings, for the evals
+
+**Chosen:** `read_draft` has a keyword-only `sampling: Sampling = SHIPPED_SAMPLING`, a frozen
+dataclass of `temperature` (0.0) and `seed` (0), sent as `options.temperature` and
+`options.seed`. `THINK` (false) is a public constant beside it, so `dev eval-draft` prints the
+value the adapter sends rather than a copy of it.
+
+**Why:** the gates entry runs each draft at temperature 0.3 as well, through the adapter that
+ships. A keyword whose default is today's value changes nothing for the tool, and piece 5's
+command line will not offer it. One small value type keeps the two settings together and is the
+one place their defaults live.
+
+**Costs:** `read_draft` now has six parameters, over ruff's limit of five; the suppression names
+the rule and why (all but the draft are keyword-only, with defaults).
+
+## 2026-12-21: proposals lost to a missing passage are counted by kind
+
+**Chosen:** a model error for `PASSAGE_NOT_IN_DRAFT` carries a `NearMiss`: `case`, `quotes`,
+`dashes` or `other`. `core/draft.py` tries each loosening alone, on the draft and the passages
+alike: `str.casefold`; curly and low quotes to straight ones; hyphens, en and em dashes, the
+horizontal bar and the minus sign to a hyphen-minus. The first under which every passage of the
+proposal is found is given; a proposal that needs two loosenings, or any other change, is `other`.
+`ChunkModelError` carries it on, and `dev eval-draft` counts lost proposals by kind.
+
+**Why in the core, as an enum:** only the check has the passage and the draft side by side. Taking
+the passage out to classify it elsewhere would break the rule that model errors carry no text. An
+enum says which change it was and nothing of the words.
+
+**Why per proposal:** a proposal is kept or lost whole, so the question is which one change would
+have kept it.
+
+**The match does not change.** Loosening any of these needs evidence from the evals first, as the
+entry "a run of whitespace in a passage matches any run in the draft" says. This only counts.
+
+**Costs:** up to three more searches of the chunk for each lost proposal, each as cheap as the
+first.
+
+## 2026-12-24: two scoring rules tightened, still before any held-back run
+
+A review of the scoring found two faults in the entry "the gates for the default model, set before
+any held-back run". No model has read a held-back draft. The thresholds do not change.
+
+**A passage at more than 3 places counts for nothing.** When scoring, a passage of a kept finding
+that appears at more than 3 places in the draft is left out: it finds no concern and touches no
+decoy. A finding with no other passage overlaps no concern, so it is a wrong flag.
+
+**Why:** a kept finding shows every place its passages appear, and the first rule let any of them
+find a concern. One proposal quoting "the", "said", "they", "a" and "in" would have found 85 of the
+87 development concerns, for a handful of wrong flags at most. Each span in the development answers
+appears once or twice in its draft, so 3 leaves room for a detail that is repeated and shuts out
+common words. This can only lower a model's recall. It changes the scoring, not what the tool shows.
+
+**What the answer files mark is the same for every draft.** Each of the source's own quoted
+sentences is either marked or left out for a reason that holds in every file:
+
+- a quote that carries a detail in one of the six categories, or wording that could be matched to
+  one person, is a concern of its own, so it adds to the number of concerns to be found;
+- the rest of a quote already marked, or the same detail said again, is another span of the
+  concern it belongs to;
+- a quote that anyone affected could have said stays unmarked, and flagging it is a wrong flag.
+
+**Why:** the files marked some of a source's quotes and not others like them, so the same flag could
+be right in one draft and wrong in the next. The files are corrected in both sets by their author,
+who has not seen any model's findings. The review was prompted by wrong flags seen on two
+development drafts, so the development figures measured before this entry are not comparable with
+later ones, and the entry about the prompt gives new ones.
+
+**The correction makes recall easier, so both versions are scored.** The held-back set went from 91
+concerns with 107 spans to 95 concerns with 165 spans, and each extra span is one more way to find
+a concern. The gates are judged on the corrected answers. The same reads are also scored against
+the answers as first written, which are harsher on both recall and wrong flags. If a model passes
+on one version and fails on the other, no default is recorded and the owner decides.
+
+**After this**, the held-back answers and the scoring are fixed. An error found in either after a
+model has read the held-back drafts is reported beside the results, not corrected in them.
+
+## 2026-12-24: the prompt stays as piece 3 wrote it
+
+**Chosen:** `prompts/draft_read.md` is unchanged (SHA-256 `747778da…`), and it is the prompt the
+held-back runs use. A tuned version (`7a597f45…`) listed what not to flag, said most categories
+would have nothing, and asked for a passage's case to be kept. Measured on the development drafts
+with qwen3:4b, three runs each, under the scoring and answers of the entry above:
+
+| Prompt SHA-256 | Recall, worst / mean | Wrong flags per 1,000 words, worst / mean | Lost proposals (case only) |
+| --- | --- | --- | --- |
+| `747778da…` (kept) | 63.8% / 65.6% | 4.99 / 4.47 | 102 (63) |
+| `7a597f45…` (tuned) | 61.7% / 63.1% | 3.72 / 3.53 | 54 (36) |
+
+**Why:** the rule was set before these two runs: the tuned prompt stays only if its worst
+wrong-flag rate is lower and its worst recall is no more than one point lower. Its recall is 2.1
+points lower. A missed detail can expose a source, while a wrong flag costs the journalist a
+moment, so fewer flags are not worth fewer finds.
+
+**What the tuning showed:** asking for a passage's case to be kept nearly halved the proposals lost,
+and in both versions over half of the lost proposals differ from the draft only in case. None
+differ only in quotes or dashes. That is the evidence "a run of whitespace in a passage matches any
+run in the draft" asked for before loosening case; the match itself is unchanged here. Neither
+version comes near the wrong-flag gate, so wording alone is unlikely to close that gap for this
+model.
+
+**Caps:** in these six runs no proposal went over the caps on passages or their length, and no
+reply went over the cap on proposals, so Ollama appears to hold to the schema's `maxItems` and
+`maxLength`.
+
+## 2026-12-24: no default model yet: none of four passes the gates
+
+**Chosen:** no default model is recorded. Four models read the held-back drafts (20 drafts, 95
+concerns, 13,192 words) three times each, and none passes all three gates:
+
+| Model | Recall, worst / mean | Wrong flags per 1,000 words, worst / mean | Seconds per 1,000 words, worst / mean | Passes |
+| --- | --- | --- | --- | --- |
+| gate | at least 70% | at most 1 | under 60 | |
+| qwen3:4b | 68.4% / 68.8% | 5.15 / 4.70 | 23.1 / 20.2 | speed only |
+| phi4-mini:3.8b | 52.6% / 56.5% | 5.08 / 4.37 | 12.5 / 9.9 | speed only |
+| qwen3.5:4b | 54.7% / 55.8% | 3.49 / 3.23 | 12.4 / 9.3 | speed only |
+| ministral-3:3b | 48.4% / 49.5% | 3.34 / 2.53 | 20.0 / 15.9 | speed only |
+
+Scored against the answers as first written, every model also fails recall and wrong flags in every
+run, so the correction of the answers does not decide the outcome. No chunk went unchecked and no
+draft was refused.
+
+**Measured with:** commit `a8addab`; prompt SHA-256 `747778da…`; `num_ctx` 8,192, `num_predict`
+2,048, `think` false; run 1 at temperature 0 and seed 0, runs 2 and 3 at temperature 0.3 and seeds
+1 and 2; Ollama 0.40.25. All four are Q4_K_M:
+
+| Model | Digest | Licence |
+| --- | --- | --- |
+| qwen3:4b | `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7` | Apache-2.0 |
+| phi4-mini:3.8b | `78fad5d182a7c33065e153a5f8ba210754207ba9d91973f57dffa7f487363753` | MIT |
+| qwen3.5:4b | `d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04` | Apache-2.0 |
+| ministral-3:3b | `f04aa1c738f64e13c625b82ae92504fc0260fa6723b509ed1ece0fa188179b1d` | Apache-2.0 |
+
+**The speeds are not from a 16 GB laptop.** They come from a desktop with an NVIDIA GTX 1660 (6 GB)
+and 31 GB of memory. Ollama ran about an eighth of qwen3:4b and of ministral-3:3b on the
+processor, and the other two wholly on the graphics card.
+
+**The gap:**
+
+- _Recall_ is close for qwen3:4b only: 65 of 95 concerns in its worst run, where 67 pass.
+- _Wrong flags_ are far off for all four. qwen3:4b keeps about 150 findings a run, of which about
+  60 are wrong, or three a draft.
+- _Combining two models_ does not close it. Keeping only the qwen3:4b findings that overlap one of
+  qwen3.5:4b's gives 1.36 wrong flags per 1,000 words and 48.4% recall.
+- _The source's own wording_ is the weakest category: qwen3:4b finds 6 of 16 such concerns.
+- _Lost proposals:_ of 59 qwen3:4b lost over its three runs, 31 differ from the draft only in case,
+  and none only in quotes or dashes. No reply went over a cap.
+
+**What follows:** the gates stay where they are. `dev try-draft` keeps qwen3:4b only as the model
+the example is tried with. Finding a default is now piece 4b of the plan, and until it is done the
+command asks for `--model` whenever it reads a draft. The held-back results have been seen, so a
+later choice made with them in mind needs new held-back drafts, and any change of gate must be
+written down before those are run.

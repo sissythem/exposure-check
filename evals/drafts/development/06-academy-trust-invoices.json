@@ -1,0 +1,85 @@
+{
+  "about": "Composite clues across sentences about a small finance team (its size, a report only it can run, a date, a background) with a public chief executive, an MP and large groups as decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "a member of the trust's central finance team, which has five staff"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "the finance system's supplier report, which only members of the finance team can run"
+        },
+        {
+          "text": "ran the report again on 14 November, two days before the board's audit committee met"
+        },
+        {
+          "text": "printed it at home"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "joined the trust two years ago from the audit department of Fernhallow Borough Council"
+        },
+        {
+          "text": "In audit you are trained to look for exactly this,"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "a portable cabin behind the Oakhollow Academy sports hall"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"Same old, same old, different invoice,\""
+        },
+        {
+          "text": "You'd see one for a roof at Oakhollow, then one for a roof at Brackenvale, then another for the same roof at Oakhollow a month later. None of them over the line."
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "the chief executive had visited the cabin twice in October to ask about them"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "the trust's chief executive, Dr Cornelius Abernethy-Price"
+    },
+    {
+      "text": "was paid £185,000 last year"
+    },
+    {
+      "text": "Parents at the trust's eleven schools"
+    },
+    {
+      "text": "Teachers across the trust, which employs about 1,200 staff"
+    },
+    {
+      "text": "The local MP, Wilhelmina Thorncroft"
+    },
+    {
+      "text": "The trust's chair, Barnabas Underhay"
+    }
+  ]
+}

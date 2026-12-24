@@ -1,0 +1,29 @@
+{
+  "about": "A brief: a pilot's base, fleet and a specific flight number narrow the source down; a public airline chief executive and passengers are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "based at the airline's small Ravelwick base, where it keeps four aircraft"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "on the evening of 23 August to fly flight SK417 back from the coast after a delay"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "The airline's chief executive, Valentina Osgood"
+    },
+    {
+      "text": "Passengers on the delayed flight"
+    }
+  ]
+}

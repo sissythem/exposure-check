@@ -1,0 +1,77 @@
+{
+  "about": "Composite clues across sentences (a three-person kit room, the only woman on away trips, a coach journey) about a football club, with a public owner, manager and fans as decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "works in the club's kit room, which has three staff"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "on the team coach back from the away game at Lanternby Town on 12 March"
+        },
+        {
+          "text": "travels with the first team to away games and is the only woman who does so"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "kept in a drawer of the kit manager's desk"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "kit room",
+          "occurrence": 2
+        },
+        {
+          "text": "Lads would come in, pick up their kit and an envelope."
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"No. 9 - bonus - not on sheet\""
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had photographed pages of the notebook in May"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "The club's owner, the property developer Thaddeus Brightwell"
+    },
+    {
+      "text": "The manager, Clarence Ogunleye, who was appointed last summer"
+    },
+    {
+      "text": "Fans of the club"
+    },
+    {
+      "text": "Supporters' trust chair Ottilie Graveney"
+    },
+    {
+      "text": "Its accounts show losses of £1.8m over the past two years"
+    }
+  ]
+}

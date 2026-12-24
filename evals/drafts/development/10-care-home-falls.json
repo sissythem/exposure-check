@@ -1,0 +1,73 @@
+{
+  "about": "Personal traits that set one carer apart (age, a language, years of service) as composite clues, with a public owner and a council officer as decoys.",
+  "concerns": [
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "had worked at the home for longer than any other carer on the day staff"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "were the oldest member of the care staff"
+        },
+        {
+          "text": "would be retiring next year"
+        },
+        {
+          "text": "I have nothing left to lose"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "often translated for the home's residents who speak Portuguese, because no other member of staff could"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "kept in a folder in the manager's office, which staff on the day shift could see when they handed over"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "raised the issue with the home's deputy manager at a supervision meeting in March"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"between us and the office\""
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "owned by Larkspur Care Group, which runs nine homes across the county"
+    },
+    {
+      "text": "Larkspur Care Group's founder and owner, Peregrine Ashcombe"
+    },
+    {
+      "text": "The council's director of adult social care, Marguerite Ollerenshaw"
+    },
+    {
+      "text": "Families of residents at Meadowlark House"
+    }
+  ]
+}

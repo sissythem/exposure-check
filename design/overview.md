@@ -189,7 +189,9 @@ before the run.
 ## Known gaps
 
 - **The draft read is a second pair of eyes, not a guarantee.** It will miss things, and the
-  report says a clean run is not a clearance.
+  report says a clean run is not a clearance. No model has yet passed the gates set for a default:
+  on invented drafts the best missed about a third of the concerns, and two in five of its flags
+  were wrong (`design/decisions.md`, "no default model yet").
 - **No image or audio understanding.** Faces, reflections, landmarks, screen contents and voices
   are not checked.
 - **Printer dots need a good scan, DEDA, and the journalist to say which images are scans.**
@@ -223,5 +225,8 @@ The first slice is being built. The tooling is in place (piece 1): the checks, C
 that prints its help. The core can check the model's proposals about a draft against the draft
 (piece 2, `core/draft.py`). The Ollama adapter (piece 3, `adapters/ollama.py`) splits a draft into
 chunks, sends each to a local model and combines what comes back, and `dev try-draft` shows it on
-an invented draft. The command itself does not read a draft yet, and no file is checked. The
+an invented draft. `dev eval-draft` (piece 4) scores the draft read on the invented drafts in
+`evals/` against gates set before any held-back run. None of the four small models tried passes:
+the best finds 68% of the concerns and gives about five wrong flags per 1,000 words, so there is no
+default model yet. The command itself does not read a draft yet, and no file is checked. The
 plan's Current state table shows each piece.

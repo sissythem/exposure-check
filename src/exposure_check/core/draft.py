@@ -15,7 +15,7 @@ has only had no proposal survive these checks.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
@@ -165,12 +165,30 @@ class ModelErrorReason(StrEnum):
     PASSAGE_NOT_IN_DRAFT = "passage_not_in_draft"
 
 
+class NearMiss(StrEnum):
+    """Which one loosening of the match would have kept a proposal lost to a missing passage.
+
+    Given only with `PASSAGE_NOT_IN_DRAFT`, so the evals can count how many
+    proposals each kind of change loses. The match itself never uses it.
+    Tried in this order; the first that would find every passage is given.
+    """
+
+    CASE = "case"
+    QUOTES = "quotes"
+    DASHES = "dashes"
+    OTHER = "other"
+
+
 @dataclass(frozen=True, slots=True)
 class ModelError:
-    """A proposal that was not kept: its index in the reply, and why. Never its text."""
+    """A proposal that was not kept: its index in the reply, and why. Never its text.
+
+    `near_miss` is set only when the reason is `PASSAGE_NOT_IN_DRAFT`.
+    """
 
     proposal: int
     reason: ModelErrorReason
+    near_miss: NearMiss | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +242,11 @@ def _check_one(draft: str, index: int, proposal: Proposal) -> DraftFinding | Mod
         return ModelError(proposal=index, reason=reason)
     found = tuple(find_passage(draft, passage) for passage in proposal.passages)
     if any(not passage.places for passage in found):
-        return ModelError(proposal=index, reason=ModelErrorReason.PASSAGE_NOT_IN_DRAFT)
+        return ModelError(
+            proposal=index,
+            reason=ModelErrorReason.PASSAGE_NOT_IN_DRAFT,
+            near_miss=near_miss(draft, proposal.passages),
+        )
     return DraftFinding(proposal=index, category=category, passages=found)
 
 
@@ -286,3 +308,35 @@ def _whitespace_tolerant(passage: str) -> re.Pattern[str]:
     passage is at most `MAX_PASSAGE_LENGTH` characters.
     """
     return re.compile(r"\s+".join(re.escape(word) for word in passage.split()))
+
+
+# Curly and other typographic quotes, each mapped to its straight form.
+_STRAIGHT_QUOTES: Final = str.maketrans(
+    dict.fromkeys("\u2018\u2019\u201a\u201b", "'") | dict.fromkeys("\u201c\u201d\u201e\u201f", '"')
+)
+# Hyphens, dashes and the minus sign, each mapped to the hyphen-minus.
+_PLAIN_HYPHENS: Final = str.maketrans(
+    dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-")
+)
+_LOOSENINGS: Final[tuple[tuple[NearMiss, Callable[[str], str]], ...]] = (
+    (NearMiss.CASE, str.casefold),
+    (NearMiss.QUOTES, lambda text: text.translate(_STRAIGHT_QUOTES)),
+    (NearMiss.DASHES, lambda text: text.translate(_PLAIN_HYPHENS)),
+)
+
+
+def near_miss(draft: str, passages: Sequence[str]) -> NearMiss:
+    """The one loosening under which every passage would be found in `draft`, or `OTHER`.
+
+    Each loosening is applied to the draft and the passages alike, so it
+    works in both directions (a curly quote in the passage and a straight one
+    in the draft, or the other way round). A proposal that needs two
+    loosenings, or any other change, is `OTHER`. Only an enum comes back, so
+    no text leaves the check. Each passage must hold something other than
+    whitespace, as `check_proposals` makes sure before it calls this.
+    """
+    for kind, loosen in _LOOSENINGS:
+        loosened = loosen(draft)
+        if all(find_passage(loosened, loosen(passage)).places for passage in passages):
+            return kind
+    return NearMiss.OTHER

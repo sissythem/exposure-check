@@ -1,0 +1,141 @@
+{
+  "about": "A long wrapped draft in two chunks: a composite clue split across the chunk break, a single clue in the overlap paragraph, and a public brigadier, a water company and villagers as decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of five\ncivilian staff who run the fuel farm at Wythenmoor Camp"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had been on the Sunday duty on 14 July when the fuel farm's leak alarm\nsounded"
+        },
+        {
+          "text": "are the\nonly one of the five fuel farm staff to have been moved"
+        },
+        {
+          "text": "had reported the alarm to the duty officer that afternoon"
+        },
+        {
+          "text": "He said the sensors play up in the heat,"
+        },
+        {
+          "text": "I said, the sensors don't make the stream smell of diesel."
+        },
+        {
+          "text": "had been moved from the fuel farm to a job in the camp's stores in\nOctober"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "printed out\neach morning and left in the duty hut at the fuel farm gate"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "a week after the alarm first sounded, they had walked down to the culvert"
+        },
+        {
+          "text": "had\ntaken a photograph on their phone"
+        },
+        {
+          "text": "You could see the\nsheen on the water at the culvert."
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "had shown the photograph to the camp's environment officer"
+        },
+        {
+          "text": "who told them\nthe matter was \"being handled at the right level\""
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "sent on 2 August by a senior officer at the camp to a small\ngroup of officers and contractor managers"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"nobody outside the wire hears about this until it is fixed\""
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "had served at Wythenmoor as a soldier in the 1990s, before leaving the\narmy and returning as a civilian"
+        },
+        {
+          "text": "I grew up\nhere, in a way,"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "on 9 September they had written to the contractor's head office"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "I've got kids myself."
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "its commander is Brigadier Fenella Drummond-Hay"
+    },
+    {
+      "text": "The camp is home to about 1,500 soldiers and 400 civilian staff"
+    },
+    {
+      "text": "Walkers on the moor"
+    },
+    {
+      "text": "Dr Lavinia\nCresswell, an expert in freshwater pollution at the University of Glimmerford"
+    },
+    {
+      "text": "Residents of Mirkholme, a village of about 600 people"
+    },
+    {
+      "text": "Jemima Thornalley, who lives in a cottage near the spring"
+    },
+    {
+      "text": "The parish council's chair, Ignatius Woolcombe"
+    },
+    {
+      "text": "The local MP, Araminta Gascoyne-Pell"
+    },
+    {
+      "text": "The water company that supplies most of the area, Moorland Water"
+    }
+  ]
+}

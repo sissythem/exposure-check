@@ -1,0 +1,29 @@
+{
+  "about": "A wrapped brief: who held keys to a lab and when one of them went back in; a public vice-chancellor and students are decoys.",
+  "concerns": [
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "one of the three technicians who hold keys to the animal\nunit in the Hartley Building"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "went back into the unit on the\nMonday evening to collect a coat"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "The vice-chancellor, Professor Octavia Brindley-Ross"
+    },
+    {
+      "text": "Students on the campus"
+    }
+  ]
+}

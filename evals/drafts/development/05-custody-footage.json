@@ -1,0 +1,137 @@
+{
+  "about": "A long draft in two chunks: a composite clue whose parts sit either side of the chunk break, a time in the overlap paragraph, and a public chief constable and a large force as decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of four civilian detention officers on the custody suite's night rota"
+        },
+        {
+          "text": "the only one of the four detention officers on the night rota with medical training"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "they were on duty in the custody suite on the night of 19 August"
+        },
+        {
+          "text": "they gave a statement to professional standards in the first week of September"
+        },
+        {
+          "text": "I went to professional standards."
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"Wiped clean as a whistle, like it was never there.\""
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "deleted at 2.17am on 24 August, eleven minutes after the camera in cell 4 went dark"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "The footage log can be opened only from two terminals, both in the custody sergeants' office"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "the small kitchen behind the charge desk where staff take their breaks"
+        },
+        {
+          "text": "were told by one colleague to \"leave it alone\" and not to put anything in writing"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "had worked in custody for nine years"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "had trained and worked as a paramedic"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "had been asked to check the system for an unrelated case"
+        },
+        {
+          "text": "The file was there for every other night that month. That one was just gone,"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "which they had passed on to the sergeant on duty"
+        },
+        {
+          "text": "I wrote it down. I told the sergeant."
+        },
+        {
+          "text": "I wrote it down, I told the sergeant,"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "I have kids. I have a mortgage,"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "The Chief Constable of Ravelwick Constabulary, Augustina Pellow-Vane"
+    },
+    {
+      "text": "Police and Crime Commissioner, Hamish Dunwoody"
+    },
+    {
+      "text": "the solicitor Isadora Quint"
+    },
+    {
+      "text": "Officers across the force, which employs about 2,800 people"
+    },
+    {
+      "text": "A notice sent to every member of staff in September"
+    },
+    {
+      "text": "The coroner, Ezekiel Marchbanks"
+    },
+    {
+      "text": "processes about 6,000 detainees a year"
+    }
+  ]
+}

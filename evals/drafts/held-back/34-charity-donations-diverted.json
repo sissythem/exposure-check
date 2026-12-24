@@ -1,0 +1,76 @@
+{
+  "about": "Composite clues across sentences about a charity's tiny finance office (a bank login, a date, a background, a habit) with a public patron and donors as decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "works in the charity's finance office, which has two staff"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "using the charity's online banking login, which only they and the chief executive have"
+        },
+        {
+          "text": "downloaded them on a Friday evening, after the rest of the staff had gone home"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had downloaded the appeal account's bank statements on 6 October"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "joined the charity eighteen months ago after retiring from a career in banking"
+        },
+        {
+          "text": "I wanted to spend my last working years doing something good,"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "a meeting in the charity's back office in Dapplegate in October, the only meeting the treasurer had attended in person all year"
+        },
+        {
+          "text": "the treasurer had told them to \"leave it with me\""
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "while preparing the charity's quarterly accounts"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "the television presenter Celestine Marlowe, who is the charity's patron"
+    },
+    {
+      "text": "The charity's chief executive, Lysander Croft"
+    },
+    {
+      "text": "Donors who gave to the appeal, many of them local families"
+    },
+    {
+      "text": "The Charities Regulator said it had opened an inquiry"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "about": "Composite clues across sentences (a ward, a night, a return from leave) in a wrapped draft; a public chief executive and a large workforce are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "the night of 3\nFebruary"
+        },
+        {
+          "text": "two nurses covered 28 beds on Ward 9B"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "had returned from maternity leave only a week before that shift"
+        },
+        {
+          "text": "asked to cover the ward at short notice because no\nagency nurse could be found"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "kept in a\ndrawer at the nurses' station"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had raised the problem\ntwice with their ward manager before contacting the Echo"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"Nobody gets their obs. Nobody.\""
+        },
+        {
+          "text": "You do the drugs round, and by the time you finish it's time to start again,"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "Its chief executive, Dr Philippa\nHartigan-Mole"
+    },
+    {
+      "text": "employs\nabout 6,000 people across three sites"
+    },
+    {
+      "text": "its members across the\ntrust"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "about": "A brief: the source's role as one of two keepers on a section and a morning only they would know; a public zoo director and visitors are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of two who look after the zoo's big cats on weekdays"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "found the den under water when they opened up at 7am on 14 October"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"make do with straw\""
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "The zoo's director, Dr Hortensia Pell"
+    },
+    {
+      "text": "Visitors to the zoo, which welcomes about 200,000 people a year"
+    }
+  ]
+}

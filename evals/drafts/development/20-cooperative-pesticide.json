@@ -1,0 +1,85 @@
+{
+  "about": "Composite clues across sentences in a wrapped draft: a farm cooperative's two-person spraying team, a week, a family tie and a store; a public chair and many members are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of two people on the cooperative's spraying team who are\nlicensed to mix and apply pesticides"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "in the\nweek of 14 April"
+        },
+        {
+          "text": "taken on\ntheir phone on the morning they sprayed the first field"
+        },
+        {
+          "text": "I sprayed that field,"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "at the back of the chemical store at\nthe cooperative's Tinker's Lane yard, behind a pallet of fertiliser"
+        },
+        {
+          "text": "only the spraying team and two managers\nhad keys"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "their own child started\nat Mossbury Heath Primary in September"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"use it up before anyone asks\""
+        },
+        {
+          "text": "had been handed the\ndrums by a manager"
+        },
+        {
+          "text": "I said, this stuff is banned, you know that,"
+        },
+        {
+          "text": "He said,\nit's paid for, it's in the shed, it goes on the field."
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "had been told to write down the permitted\nproduct's name, and had done so"
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "which has about 140 member farms"
+    },
+    {
+      "text": "The chair of the cooperative, Wilfred Pennington"
+    },
+    {
+      "text": "Parents at the school, which has about 210 pupils"
+    },
+    {
+      "text": "The head teacher, Mrs Arabella Fenn"
+    }
+  ]
+}

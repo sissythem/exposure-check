@@ -1,0 +1,84 @@
+{
+  "about": "Composite access clues in a wrapped draft: a small alert team, a queue only it can clear, a date and a habit of wording; a public chief executive and millions of customers are decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of nine people in the society's financial crime alerts team"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "The alerts queue can be cleared only\nby members of the alerts team, each using their own login"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had printed the list on the last day of March, before the system\nwas updated"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "the team's\nown printer, which sits by the window at the end of the team's bank of desks on the\nthird floor"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "one of only two people on the team who had worked in\nfinancial crime before joining the society"
+        },
+        {
+          "text": "having spent five years as a fraud\ninvestigator with the police"
+        },
+        {
+          "text": "In the police you'd lose your job for this,"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "always ended their own notes on alerts with the words \"reviewed\nin full\""
+        },
+        {
+          "text": "which they said was a phrase their old police team had used"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"Huge thanks all, backlog smashed, champagne's on me when the\nauditors have been.\""
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "has about 1.4 million members"
+    },
+    {
+      "text": "Its chief executive, Aurelian Stoddart"
+    },
+    {
+      "text": "Members of the society, many of whom have saved with it for decades"
+    },
+    {
+      "text": "The Financial Conduct Board, which regulates building societies"
+    }
+  ]
+}

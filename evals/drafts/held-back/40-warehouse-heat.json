@@ -1,0 +1,73 @@
+{
+  "about": "Composite clues across sentences in a wrapped draft about a warehouse worker (a small team, a night, a trait, a locker room) with a public chief executive and thousands of workers as decoys.",
+  "concerns": [
+    {
+      "category": "small_group",
+      "spans": [
+        {
+          "text": "one of five people on the warehouse's first aid team\nfor nights"
+        },
+        {
+          "text": "had treated seven workers who fainted or felt unwell on the night\nof 17 July alone, and had called an ambulance for one of them"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "had seen the messages on a manager's tablet, left on the desk in the\nfirst aid room, while they were treating a colleague"
+        },
+        {
+          "text": "They said they had photographed the\nscreen."
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "the only member of the first aid team who is a trained nurse,\nhaving worked in a hospital before joining Swiftcrate last year"
+        },
+        {
+          "text": "I've seen heatstroke on a ward,"
+        }
+      ]
+    },
+    {
+      "category": "place",
+      "spans": [
+        {
+          "text": "held\nin the training room next to the night shift locker room, where they were the only first\naider present"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had raised the matter at a health and safety meeting on 22 July"
+        }
+      ]
+    },
+    {
+      "category": "distinctive_wording",
+      "spans": [
+        {
+          "text": "\"a cost, not a right\""
+        }
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "text": "employs about 1,100 people"
+    },
+    {
+      "text": "Swiftcrate's chief executive, Benedict Arrowsmith"
+    },
+    {
+      "text": "Workers at the site, many of whom are on temporary contracts"
+    }
+  ]
+}

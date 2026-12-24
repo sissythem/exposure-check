@@ -3,7 +3,13 @@ import json
 import pytest
 
 from exposure_check.core.chunks import split_draft
-from exposure_check.core.draft import MAX_PROPOSALS, ModelErrorReason, Place, category_for
+from exposure_check.core.draft import (
+    MAX_PROPOSALS,
+    ModelErrorReason,
+    NearMiss,
+    Place,
+    category_for,
+)
 from exposure_check.core.draft_read import (
     ChunkModelError,
     ChunkNotChecked,
@@ -83,7 +89,12 @@ def test_a_passage_from_outside_its_chunk_is_a_model_error_even_if_the_draft_has
 
     assert read.findings == ()
     assert read.model_errors == (
-        ChunkModelError(chunk=0, proposal=0, reason=ModelErrorReason.PASSAGE_NOT_IN_DRAFT),
+        ChunkModelError(
+            chunk=0,
+            proposal=0,
+            reason=ModelErrorReason.PASSAGE_NOT_IN_DRAFT,
+            near_miss=NearMiss.OTHER,
+        ),
     )
 
 

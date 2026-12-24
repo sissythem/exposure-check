@@ -44,8 +44,9 @@ own wording and never calls the draft safe. It exits 1 when something was found,
 was not checked, and 3 for both.
 
 It needs [Ollama](https://ollama.com) running on 127.0.0.1:11434 with the model pulled
-(`ollama pull qwen3:4b`). qwen3:4b is a provisional default; `--model NAME` tries another. What it
-finds depends on the model, so no output is shown here. `draft.md` is wrapped at a fixed width,
+(`ollama pull qwen3:4b`). qwen3:4b is only the model this example is tried with: no model has passed
+the gates for a default yet (`design/decisions.md`). `--model NAME` tries another. What it finds
+depends on the model, so no output is shown here. `draft.md` is wrapped at a fixed width,
 and a model tends to quote a passage that crosses a line end with a space where the draft has a
 line break. Such a passage still matches, and the finding shows the draft's own text.
 
