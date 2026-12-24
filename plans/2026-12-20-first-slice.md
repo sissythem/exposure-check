@@ -75,10 +75,20 @@ Each piece is one pull request that leaves `main` working and adds an invented e
    by digest, licence and settings, having met gates set before the run: at least 70% of flagged
    concerns found, at most one wrong flag per 1,000 words, under a minute per 1,000 words on a
    16 GB laptop. If none passes, stop and bring the gap back.
+   **Outcome:** none of four models passed on the held-back drafts, so no default is recorded; see
+   "no default model yet" in `design/decisions.md`. Choosing one moved to piece 4b.
+
+4b. **The default model.** Close the gap piece 4 measured, mostly in wrong flags: for example
+    ignoring case when matching passages, a different way of asking, or other models. Tune on the
+    development drafts only, and write new held-back drafts, because the results on the first ones
+    have been seen. Other pieces do not wait for it.
+    **Done when:** one model passes every gate on the new held-back drafts and is recorded in
+    `design/decisions.md` by digest, licence and settings, and is the command's default.
 
 5. **Report and command line.** `core/report.py` (findings and not-checked items by file, exit
    flags), file type detection by content, non-regular files refused, text and JSON renderers,
-   `--draft`, `--model`, `--no-draft-read`, `--json`.
+   `--draft`, `--model`, `--no-draft-read`, `--json`. `--model` is required with `--draft` until
+   piece 4b records a default.
    **Done when:** `CliRunner` tests show exit 2 for an unknown file and a missing model, 1 for a
    finding, 3 for both, and no file created in the working directory.
 
@@ -140,7 +150,8 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | 2. Draft proposals in core    | done      | #3 |
 | 3. Ollama adapter             | done      | #4 |
 | 3b. Whitespace in passages    | done      | #5 |
-| 4. Draft evals, default model | planned   |    |
+| 4. Draft evals                | planned   |    |
+| 4b. The default model         | planned   |    |
 | 5. Report and command line    | planned   |    |
 | 6. Worker processes           | planned   |    |
 | 7. Images                     | planned   |    |

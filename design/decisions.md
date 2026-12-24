@@ -944,3 +944,52 @@ model.
 **Caps:** in these six runs no proposal went over the caps on passages or their length, and no
 reply went over the cap on proposals, so Ollama appears to hold to the schema's `maxItems` and
 `maxLength`.
+
+## 2026-12-24: no default model yet: none of four passes the gates
+
+**Chosen:** no default model is recorded. Four models read the held-back drafts (20 drafts, 95
+concerns, 13,192 words) three times each, and none passes all three gates:
+
+| Model | Recall, worst / mean | Wrong flags per 1,000 words, worst / mean | Seconds per 1,000 words, worst / mean | Passes |
+| --- | --- | --- | --- | --- |
+| gate | at least 70% | at most 1 | under 60 | |
+| qwen3:4b | 68.4% / 68.8% | 5.15 / 4.70 | 23.1 / 20.2 | speed only |
+| phi4-mini:3.8b | 52.6% / 56.5% | 5.08 / 4.37 | 12.5 / 9.9 | speed only |
+| qwen3.5:4b | 54.7% / 55.8% | 3.49 / 3.23 | 12.4 / 9.3 | speed only |
+| ministral-3:3b | 48.4% / 49.5% | 3.34 / 2.53 | 20.0 / 15.9 | speed only |
+
+Scored against the answers as first written, every model also fails recall and wrong flags in every
+run, so the correction of the answers does not decide the outcome. No chunk went unchecked and no
+draft was refused.
+
+**Measured with:** commit `a8addab`; prompt SHA-256 `747778da…`; `num_ctx` 8,192, `num_predict`
+2,048, `think` false; run 1 at temperature 0 and seed 0, runs 2 and 3 at temperature 0.3 and seeds
+1 and 2; Ollama 0.40.25. All four are Q4_K_M:
+
+| Model | Digest | Licence |
+| --- | --- | --- |
+| qwen3:4b | `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7` | Apache-2.0 |
+| phi4-mini:3.8b | `78fad5d182a7c33065e153a5f8ba210754207ba9d91973f57dffa7f487363753` | MIT |
+| qwen3.5:4b | `d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04` | Apache-2.0 |
+| ministral-3:3b | `f04aa1c738f64e13c625b82ae92504fc0260fa6723b509ed1ece0fa188179b1d` | Apache-2.0 |
+
+**The speeds are not from a 16 GB laptop.** They come from a desktop with an NVIDIA GTX 1660 (6 GB)
+and 31 GB of memory. Ollama ran about an eighth of qwen3:4b and of ministral-3:3b on the
+processor, and the other two wholly on the graphics card.
+
+**The gap:**
+
+- _Recall_ is close for qwen3:4b only: 65 of 95 concerns in its worst run, where 67 pass.
+- _Wrong flags_ are far off for all four. qwen3:4b keeps about 150 findings a run, of which about
+  60 are wrong, or three a draft.
+- _Combining two models_ does not close it. Keeping only the qwen3:4b findings that overlap one of
+  qwen3.5:4b's gives 1.36 wrong flags per 1,000 words and 48.4% recall.
+- _The source's own wording_ is the weakest category: qwen3:4b finds 6 of 16 such concerns.
+- _Lost proposals:_ of 59 qwen3:4b lost over its three runs, 31 differ from the draft only in case,
+  and none only in quotes or dashes. No reply went over a cap.
+
+**What follows:** the gates stay where they are. `dev try-draft` keeps qwen3:4b only as the model
+the example is tried with. Finding a default is now piece 4b of the plan, and until it is done the
+command asks for `--model` whenever it reads a draft. The held-back results have been seen, so a
+later choice made with them in mind needs new held-back drafts, and any change of gate must be
+written down before those are run.

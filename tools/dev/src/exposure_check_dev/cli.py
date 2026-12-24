@@ -66,8 +66,9 @@ def check_proposals_command(
     typer.echo(render_check(check_proposals(draft_text, parsed)))
 
 
-# Provisional: chosen to fit a 6 GB graphics card. Piece 4 measures candidate
-# models and records the real default in design/decisions.md.
+# Only the model the example is tried with. It fits a 6 GB graphics card, but no
+# model has passed the gates for a default: see "no default model yet" in
+# design/decisions.md.
 _TRY_DRAFT_MODEL = "qwen3:4b"
 
 
