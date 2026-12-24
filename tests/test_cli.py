@@ -534,7 +534,9 @@ def _run_with_output(redirect: str, args: tuple[str, ...]) -> subprocess.Complet
     """Run the command in a real process, with its output redirected by a shell.
 
     A real process, because the exit code also depends on what Python does with
-    its output streams as it shuts down. Descriptor 3 is a pipe nobody reads.
+    its output streams as it shuts down. Its input, descriptor 0, is the writing
+    end of a pipe nobody reads: `>&0` sends output there. Descriptor 0 because
+    some shells, such as dash, take only one digit in a redirect.
     """
     read_end, write_end = os.pipe()
     os.close(read_end)
@@ -543,15 +545,14 @@ def _run_with_output(redirect: str, args: tuple[str, ...]) -> subprocess.Complet
             [
                 "/bin/sh",
                 "-c",
-                f'exec 3>&"$1"; shift; exec "$@" {redirect}',
+                f'exec "$@" {redirect}',
                 "sh",
-                str(write_end),
                 sys.executable,
                 "-c",
                 STUBBED,
                 *args,
             ],
-            pass_fds=[write_end],
+            stdin=write_end,
             capture_output=True,
             text=True,
             timeout=30,
@@ -572,11 +573,11 @@ NOT_WRITTEN = "The report could not be written. Count everything as not checked.
 @pytest.mark.parametrize(
     ("args", "redirect", "message"),
     [
-        pytest.param(REPORT, ">&3", NOT_WRITTEN, id="report, closed pipe"),
+        pytest.param(REPORT, ">&0", NOT_WRITTEN, id="report, closed pipe"),
         pytest.param(REPORT, ">&-", NOT_WRITTEN, id="report, stdout closed"),
         pytest.param(REPORT, ">/dev/full", NOT_WRITTEN, id="report, stdout full", marks=FULL),
-        pytest.param(REPORT, ">&3 2>&3", "", id="report, both on a closed pipe"),
-        pytest.param(("--help",), ">&3", "", id="help, closed pipe"),
+        pytest.param(REPORT, ">&0 2>&0", "", id="report, both on a closed pipe"),
+        pytest.param(("--help",), ">&0", "", id="help, closed pipe"),
         pytest.param(
             ("--help",),
             ">/dev/full",
@@ -585,7 +586,7 @@ NOT_WRITTEN = "The report could not be written. Count everything as not checked.
             id="help, stdout full",
             marks=FULL,
         ),
-        pytest.param(("--bad",), "2>&3", "", id="usage error, closed pipe"),
+        pytest.param(("--bad",), "2>&0", "", id="usage error, closed pipe"),
         pytest.param(("--bad",), "2>&-", "", id="usage error, stderr closed"),
         pytest.param(("--bad",), "2>/dev/full", "", id="usage error, stderr full", marks=FULL),
     ],
