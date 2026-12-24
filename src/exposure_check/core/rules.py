@@ -3,21 +3,34 @@
 The inspector gives plain facts. Here each field is looked up in a strict table
 that gives one of our categories, or says that the field is known to be
 harmless. A field that is not in the table is neither: it is counted and named,
-and the file is not fully checked.
+and the file is not fully checked. The same goes for a harmless field that
+holds something else than the setting it is for.
 """
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
 
-from exposure_check.core.field_tables import FIELDS, SETTINGS_PREFIXES, FileCategoryKey
-from exposure_check.core.file_read import MetadataKind, Observation
+from exposure_check.core.field_table import FileCategoryKey
+from exposure_check.core.field_tables import DATA_FIELDS, FIELDS, SETTING_WORDS
+from exposure_check.core.file_read import (
+    MAX_TEXT_LENGTH,
+    MetadataKind,
+    Observation,
+    Value,
+    ValueForm,
+)
 
 # What is shown for each category, and how many unknown fields are named. The
 # report gives the total too.
 MAX_FIELDS_SHOWN: Final = 20
 MAX_UNKNOWN_NAMED: Final = 10
+
+_WORD: Final = re.compile(r"[^\W\d_]+")
+# A code, such as the one for the source of the file.
+_MAX_CODE_LENGTH: Final = 4
 
 _DESCRIPTIONS: Final[Mapping[FileCategoryKey, str]] = MappingProxyType(
     {
@@ -93,7 +106,7 @@ class FieldName:
 
 @dataclass(frozen=True, slots=True)
 class UnknownFields:
-    """Fields that are not in the table: the first names, and how many there are in all."""
+    """Fields we cannot judge: the first names, and how many there are in all."""
 
     names: tuple[FieldName, ...]
     total: int
@@ -112,8 +125,6 @@ def category_of(kind: MetadataKind, field: str) -> FileCategory | None:
     if field in table:
         key = table[field]
         return None if key is None else FILE_CATEGORIES[key]
-    if kind is MetadataKind.XMP and field.startswith(SETTINGS_PREFIXES):
-        return None
     raise UnknownFieldError
 
 
@@ -121,28 +132,60 @@ def judge(
     observations: Iterable[Observation],
 ) -> tuple[tuple[FileFinding, ...], UnknownFields | None]:
     """The findings, by category, and the fields we do not know."""
-    # Dictionaries, to keep the order of the file and drop what comes again.
-    found: dict[FileCategoryKey, dict[Observation, None]] = {}
-    unknown: dict[FieldName, None] = {}
+    found: dict[FileCategoryKey, list[Observation]] = {}
+    unknown: list[FieldName] = []
+    seen: set[Observation | FieldName] = set()
     for observation in observations:
-        # Many cameras write a blank owner's name.
-        if observation.value.is_empty:
-            continue
+        name = FieldName(observation.kind, observation.field)
         try:
             category = category_of(observation.kind, observation.field)
         except UnknownFieldError:
-            unknown[FieldName(observation.kind, observation.field)] = None
-            continue
-        if category is not None:
-            found.setdefault(category.key, {})[observation] = None
+            is_known = False
+            category = None
+        else:
+            # Many cameras write a blank owner's name.
+            if observation.value.is_empty:
+                continue
+            is_known = category is not None or _is_setting(observation)
+        if not is_known:
+            # Two names that were cut may differ in the part we do not have.
+            if name not in seen or len(name.field) >= MAX_TEXT_LENGTH:
+                unknown.append(name)
+            seen.add(name)
+        elif category is not None and not (
+            observation in seen and _is_shown_in_full(observation.value)
+        ):
+            found.setdefault(category.key, []).append(observation)
+            seen.add(observation)
     findings = tuple(
         FileFinding(
             category=FILE_CATEGORIES[key],
-            fields=tuple(found[key])[:MAX_FIELDS_SHOWN],
+            fields=tuple(found[key][:MAX_FIELDS_SHOWN]),
             total_fields=len(found[key]),
         )
         for key in FileCategoryKey
         if key in found
     )
-    names = tuple(unknown)
-    return findings, UnknownFields(names[:MAX_UNKNOWN_NAMED], len(names)) if names else None
+    names = tuple(unknown[:MAX_UNKNOWN_NAMED])
+    return findings, UnknownFields(names, len(unknown)) if unknown else None
+
+
+def _is_shown_in_full(value: Value) -> bool:
+    """Whether two values that look the same are the same.
+
+    A cut text, a length and the size of a picture leave out where they differ.
+    """
+    return value.form in {ValueForm.TEXT, ValueForm.NUMBERS} and not value.is_cut
+
+
+def _is_setting(observation: Observation) -> bool:
+    """Whether a harmless field holds a setting: numbers, a code, or words we know."""
+    value = observation.value
+    match value.form:
+        case ValueForm.TEXT:
+            words = _WORD.findall(value.shown.lower())
+            return not value.is_cut and SETTING_WORDS.issuperset(words)
+        case ValueForm.BYTES:
+            return value.length <= _MAX_CODE_LENGTH or observation.field in DATA_FIELDS
+        case ValueForm.NUMBERS | ValueForm.PIXELS:
+            return True

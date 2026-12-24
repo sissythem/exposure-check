@@ -10,7 +10,8 @@ uv run --locked exposure-check examples/photo.jpg
 ```
 
 `photo.jpg` is a drawing with the metadata a camera would write, all of it invented. This needs no
-model. It exits with code 1, because something was found and everything was checked:
+model. It exits with code 1, because something was found and nothing was listed as not
+checked:
 
 ```text
 examples/photo.jpg (JPEG image)
@@ -74,8 +75,9 @@ Add `--json` to any of these commands. The fields are:
 
 - `schema_version`: 1. It goes up when a field is removed, renamed or changes meaning.
 - `files`: for each file its `path`, its `type` (or null when it is not known), its `findings` and
-  `not_checked`, a list of `reason` and `message`. The reason `unknown_fields` also has
-  `total_fields` and the first ten `fields`, each with its `kind` and its name as `field`.
+  `not_checked`, a list of `reason` and `message`. The reason `unknown_fields` is also given for a
+  known field whose value was not what it is for. It has `total_fields` and the first ten `fields`,
+  each with its `kind` and its name as `field`.
 - `findings` of a file: left out when nothing was found and the file was not inspected or is
   damaged. An empty list means that nothing was found in what was checked. Each finding has a
   `category`, its `description`, `total_fields` and the first twenty `fields`. A field has its `kind`
@@ -83,7 +85,8 @@ Add `--json` to any of these commands. The fields are:
   - `text`: up to 300 characters, and `full_length` counts all of them;
   - `numbers`: numbers separated by commas, such as a position;
   - `pixels`: a width and a height, such as `40x30`;
-  - `bytes`: data that is not text. `value` is null and `full_length` counts the bytes.
+  - `bytes`: data that is not text. `value` is null and `full_length` counts the bytes, or
+    is 0 for a picture whose size is not known.
 - `draft`: null when no draft was given. Otherwise its `path`, whether it was `sent` to the
   model, and `not_checked`. Only a draft that was sent has the other fields: `part_count`,
   `findings` and `suggestions_not_kept`. In `not_checked`, each item then names its `part`,

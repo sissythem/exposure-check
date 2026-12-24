@@ -103,7 +103,8 @@ def _image_report(*observations: Observation) -> Report:
             MetadataKind.EXIF,
             "Artist",
             text_value("a" * 1_234),
-            f'EXIF Artist: "{"a" * 300}" (the first 300 of 1,234 characters)',
+            f'EXIF Artist: "{"a" * 300}" (the first 300 of 1,234 characters.'
+            " See the file itself for the rest)",
             id="long text",
         ),
         pytest.param(
@@ -126,6 +127,20 @@ def _image_report(*observations: Observation) -> Report:
             Value(ValueForm.PIXELS, "40x30", 5),
             "Thumbnail in EXIF: 40 by 30 pixels",
             id="picture",
+        ),
+        pytest.param(
+            MetadataKind.PREVIEW,
+            "Thumbnail in EXIF",
+            bytes_value(0),
+            "Thumbnail in EXIF: of unknown size",
+            id="picture without a size",
+        ),
+        pytest.param(
+            MetadataKind.EXIF,
+            "Artist",
+            text_value(f"Z{' ' * 60}Nothing was found{chr(0x2800) * 4}."),
+            'EXIF Artist: "Z [60 spaces] Nothing was found [4 spaces] ."',
+            id="blanks that wrap",
         ),
     ],
 )
@@ -153,8 +168,11 @@ def test_fields_past_the_shown_ones_are_counted_in_text_and_json() -> None:
     text = render_text(report)
     (file,) = json.loads(render_json(report))["files"]
 
-    assert "    2 more fields not shown (22 in all)\n" in text
-    assert "12 metadata fields this version does not know: EXIF 0x0000, " in text
+    assert "    2 more fields not shown (22 in all). See the file itself for the rest.\n" in text
+    assert (
+        "12 metadata fields this version does not know,"
+        " or whose value it did not expect: EXIF 0x0000, " in text
+    )
     assert "EXIF 0x0009, and 2 more.\n" in text
     assert (file["findings"][0]["total_fields"], len(file["findings"][0]["fields"])) == (22, 20)
     assert file["findings"][0]["fields"][0] == {

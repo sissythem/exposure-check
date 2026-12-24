@@ -49,17 +49,27 @@ positions, so take care where you redirect it.
 
 EXIF with GPS, XMP, PNG texts, JPEG comments, and thumbnails and other pictures inside the file,
 with their own metadata. The pixels are not looked at. These parts are recognised but not read, and
-are listed as not checked where an image has them: camera maker notes, IPTC and other Photoshop
-data, colour profiles, C2PA content credentials, and data after the end of the image. A field this
-version does not know is named and listed as not checked too. So most photos straight from a camera
-give exit code 3.
+are listed as not checked where an image has them:
 
-| Exit code | Meaning                                                             |
-| --------- | ------------------------------------------------------------------- |
-| 0         | Everything was checked and nothing was found; this is no clearance  |
-| 1         | Something was found                                                 |
-| 2         | Something was not checked, the options were wrong or the run failed |
-| 3         | Something was found and something was not checked                    |
+- camera maker notes, colour profiles, and IPTC and other Photoshop data;
+- C2PA content credentials;
+- XMP that is split over several parts of a JPEG, or has a document type;
+- a part that is too large, and pictures and fields past the limits;
+- data in EXIF that no field points to, and data after the end of the image.
+
+A field this version does not know, or whose value it did not expect, is named and listed as not
+checked too. So most photos straight from a camera give exit code 3.
+
+Some hidden data is not noticed at all, such as data in a TIFF file that nothing in the file points
+to. An image with it can still give exit code 0. The [overview](design/overview.md#known-gaps) lists
+what we know of.
+
+| Exit code | Meaning                                                                             |
+| --------- | ----------------------------------------------------------------------------------- |
+| 0         | Nothing was found, and no part we noticed was left unchecked; this is no clearance  |
+| 1         | Something was found                                                                 |
+| 2         | Something was not checked, the options were wrong or the run failed                 |
+| 3         | Something was found and something was not checked                                   |
 
 Ctrl-C and other signals that stop the run give codes above 3; Ctrl-C gives 130. A script should
 compare the whole code, and treat any code other than 0 to 3 as a run that broke.

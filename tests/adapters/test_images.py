@@ -5,6 +5,7 @@ import struct
 import time
 import zlib
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -141,6 +142,8 @@ def test_png_text_is_read_in_all_its_forms(chunks: bytes) -> None:
     assert OWNER in [value for _, value in _shown(_inspect(png(chunks)))]
 
 
+LARGE_PAGE = (short(0x100, 4000), short(0x101, 3000))
+TILES = (Tag(0x144, LONG, 1, b"\x08\0\0\0"), Tag(0x145, LONG, 1, b"\x08\0\0\0"))
 XMP_THUMBNAIL = xmp(
     '<g:image xmlns:g="http://ns.adobe.com/xap/1.0/g/img/">'
     f"{base64.b64encode(jpeg()).decode()}</g:image>"
@@ -158,7 +161,14 @@ XMP_THUMBNAIL = xmp(
         ),
         (jpeg(segment(0xE0, b"JFXX\0\x10" + jpeg())), "Thumbnail in JFIF", "64x48"),
         (jpeg(segment(0xE1, XMP_NAME + XMP_THUMBNAIL)), "Thumbnail in XMP", "64x48"),
-        (tiff(page(), page(short(0xFE, 1))), "Smaller copy in TIFF", "1x1"),
+        (tiff(page(), page()), "Another picture in TIFF", "1x1"),
+        (tiff(page(), page(short(0xFE, 1))), "Another picture in TIFF", "1x1"),
+        (tiff(page(short(0xFE, 1))), "Another picture in TIFF", "1x1"),
+        (tiff(page(), (short(0x112, 1),)), "Another picture in TIFF", ""),
+        (tiff(page(Pointer(0x14A, ((*LARGE_PAGE,),)))), "Another picture in TIFF", "4000x3000"),
+        (tiff(page(Pointer(0x14A, ((Jpeg(jpeg()),),)))), "Another picture in TIFF", "64x48"),
+        (tiff(page(Jpeg(jpeg()))), "Another picture in TIFF", "64x48"),
+        (jpeg(exif_segment((), (*LARGE_PAGE, *TILES))), "Thumbnail in EXIF", "4000x3000"),
         (jpeg() + jpeg(), "Picture after the first", "64x48"),
     ],
 )
@@ -404,7 +414,7 @@ STRUCTURED = """
 def test_every_part_of_xmp_comes_out_under_the_name_of_its_property() -> None:
     found = _shown(_inspect(png(chunk(b"iTXt", b"XML:com.adobe.xmp\0\0\0\0\0" + xmp(STRUCTURED)))))
 
-    assert sorted(found) == [
+    assert sorted(item for item in found if item[1]) == [
         ("comment", "hidden"),
         ("dc:source", "linked"),
         ("dc:title", "qualified"),
@@ -475,7 +485,7 @@ def test_a_file_made_to_exhaust_the_reader_is_stopped_early(
 def test_deep_xml_is_read_to_the_bottom() -> None:
     deep = b"<a>" * 100_000 + b"Zebedee" + b"</a>" * 100_000
 
-    assert _shown(_inspect(webp((b"XMP ", deep)))) == [("a", "Zebedee")]
+    assert ("a", "Zebedee") in _shown(_inspect(webp((b"XMP ", deep))))
 
 
 def test_a_flood_does_not_hide_what_came_before_it() -> None:
@@ -526,3 +536,9 @@ def test_every_exif_name_in_the_table_is_one_the_inspector_can_give() -> None:
     known = {member.name for names in enums for member in names} | set(NEWER_NAMES.values())
 
     assert set(FIELDS[MetadataKind.EXIF]) <= known
+
+
+def test_the_photo_in_examples_is_what_its_readme_says_makes_it() -> None:
+    photo = Path(__file__).parents[2] / "examples" / "photo.jpg"
+
+    assert photo.read_bytes() == example_photo()

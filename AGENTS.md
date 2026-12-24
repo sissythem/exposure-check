@@ -52,8 +52,9 @@ the plan lands; until then, review holds them.
 - **A file that could not be checked is never reported as clean.** It is listed as not checked,
   and the exit code carries flag 2. (`tests/test_cli.py`, which goes through every
   `ReadFailure`, `ReadGap`, `RefusalReason` and `NotCheckedReason`; `tests/adapters/test_files.py`
-  for files that do not open; `tests/adapters/test_images.py` for images that are damaged or only
-  partly read)
+  for files that do not open; `tests/adapters/test_images.py`,
+  `test_hidden_data.py` and `test_image_limits.py` there for images that are damaged or only partly
+  read)
 - **The model proposes, code decides.** A proposal is kept only if every passage appears in the
   draft exactly, apart from runs of whitespace, and its category is in the core's table. Draft
   findings are shown with our category description and the draft's own text, never the model's

@@ -17,10 +17,10 @@ from exposure_check.adapters.image_blocks import (
     JpegBlock,
     XmpBlock,
     reader_of,
-    walk_jpeg,
     walk_png,
     walk_webp,
 )
+from exposure_check.adapters.jpeg_blocks import walk_jpeg
 from exposure_check.adapters.xmp import walk_xmp
 from exposure_check.core.file_read import (
     MAX_RESULT_BYTES,
@@ -35,8 +35,8 @@ from exposure_check.core.file_type import FileType
 # Leaves room for the gaps and the shape around the observations.
 _MAX_OBSERVED_BYTES: Final = MAX_RESULT_BYTES - 4096
 # All of it together. A JPEG can repeat its blocks for hundreds of megabytes.
-_MAX_XMP_BYTES_IN_ALL: Final = 16 * 1024 * 1024
-_MAX_PICTURE_BYTES_IN_ALL: Final = 64 * 1024 * 1024
+MAX_XMP_BYTES_IN_ALL: Final = 16 * 1024 * 1024
+MAX_PICTURE_BYTES_IN_ALL: Final = 64 * 1024 * 1024
 
 WALKS: Final[Mapping[FileType, Callable[[ByteReader], Iterator[Block]]]] = {
     FileType.JPEG: walk_jpeg,
@@ -66,11 +66,11 @@ class _Inspector:
         self.gaps: set[ReadGap] = set()
         self._observations: list[Observation] = []
         self._bytes_left = _MAX_OBSERVED_BYTES
-        self._xmp_bytes_left = _MAX_XMP_BYTES_IN_ALL
+        self._xmp_bytes_left = MAX_XMP_BYTES_IN_ALL
         # Pictures inside other blocks, which can hold more pictures in turn.
         self._pictures: deque[bytes] = deque()
         self._picture_count = 0
-        self._picture_bytes_left = _MAX_PICTURE_BYTES_IN_ALL
+        self._picture_bytes_left = MAX_PICTURE_BYTES_IN_ALL
 
     def result(self) -> Inspection:
         # In the enum's order, so that two runs on one file agree.

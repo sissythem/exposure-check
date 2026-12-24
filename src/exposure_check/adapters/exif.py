@@ -6,27 +6,39 @@ returns. A tag that is missing makes the file damaged. `Image.open` is never
 used, so no pixel is decoded.
 """
 
-import math
 import warnings
 from collections import deque
 from collections.abc import Iterator, Mapping
 from enum import Enum, auto
-from typing import Final, cast
+from typing import Final
 
 from PIL import ExifTags, Image
 
 from exposure_check.adapters.byte_reader import MAX_BLOCK_BYTES, ByteReader, DamagedError
+from exposure_check.adapters.exif_values import (
+    coded_text,
+    numbers_in,
+    numbers_value,
+    pillow_value,
+    position_of,
+    readable_text,
+)
 from exposure_check.adapters.image_blocks import (
     MAX_PICTURES,
     Block,
     JpegBlock,
     XmpBlock,
-    jpeg_size,
     preview,
     reader_of,
 )
-from exposure_check.adapters.text import decode_text, decode_utf16
-from exposure_check.adapters.tiff_directories import Directory, Entry, TiffReader
+from exposure_check.adapters.jpeg_blocks import jpeg_size, walk_jpeg
+from exposure_check.adapters.text import decode_text
+from exposure_check.adapters.tiff_directories import (
+    Directory,
+    Entry,
+    TiffReader,
+    has_data_outside,
+)
 from exposure_check.core.file_read import (
     GPS_POSITION,
     MetadataKind,
@@ -34,7 +46,6 @@ from exposure_check.core.file_read import (
     PreviewPlace,
     ReadGap,
     Value,
-    ValueForm,
     bytes_value,
     text_value,
 )
@@ -43,6 +54,7 @@ from exposure_check.core.file_read import (
 MAX_TAGS: Final = 0x10000
 # A longer list is only ever a table for the pixels, and is given by its length.
 MAX_NUMBERS: Final = 20
+SHARED_BYTES: Final = 1024 * 1024
 
 # Tags of EXIF 3.0 that Pillow 13 has no name for.
 NEWER_NAMES: Final[Mapping[int, str]] = {
@@ -98,33 +110,60 @@ _CODED_GPS_TAGS: Final = frozenset(
 )
 _BYTE: Final = 1
 _UTF8: Final = 129
+_CAN_OWN_THE_REST: Final = frozenset(
+    {
+        ReadGap.DAMAGED,
+        ReadGap.MAKER_NOTES,
+        ReadGap.TOO_LARGE_PART,
+        ReadGap.TOO_MANY_PICTURES,
+        ReadGap.TOO_MUCH_METADATA,
+    }
+)
 _ONLY_IN_BIG_TIFF: Final = frozenset({17, 18})
 
 
 def walk_exif(data: bytes) -> Iterator[Block]:
     """Every field in a block of EXIF, and the thumbnail its second directory describes."""
     # Some programs repeat the name of the JPEG segment here.
-    reader = reader_of(data.removeprefix(b"Exif\0\0"))
-    yield from _Walk(reader, after_first=_Role.THUMBNAIL).blocks()
+    data = data.removeprefix(b"Exif\0\0")
+    walk = _Walk(reader_of(data), is_file=False)
+    gaps: set[ReadGap] = set()
+    for block in walk.blocks():
+        if isinstance(block, ReadGap):
+            gaps.add(block)
+        yield block
+    # Maker notes may keep data anywhere in the block, and are named as not read already.
+    # After damage we do not know what the rest belongs to.
+    if gaps.isdisjoint(_CAN_OWN_THE_REST) and walk.has_unused_data(data):
+        yield ReadGap.UNUSED_DATA
 
 
 def walk_tiff(reader: ByteReader) -> Iterator[Block]:
     """Every field in a TIFF file, page by page."""
-    yield from _Walk(reader, after_first=_Role.PICTURE).blocks()
+    yield from _Walk(reader, is_file=True).blocks()
 
 
 class _Walk:
     """Goes through directories one by one: each, then the ones it points to."""
 
-    def __init__(self, reader: ByteReader, *, after_first: _Role) -> None:
+    def __init__(self, reader: ByteReader, *, is_file: bool) -> None:
         self._reader = reader
         self._tiff = TiffReader(reader)
-        self._after_first = after_first
+        # A TIFF file, not a block of EXIF, whose second directory is for a thumbnail.
+        self._is_file = is_file
         self._waiting = deque([(self._tiff.first_offset, _Role.PICTURE)])
         # Where each directory read so far starts, and how its tags are numbered.
         self._seen: set[tuple[int, object]] = set()
         self._tags_left = MAX_TAGS
         self._pictures = 0
+        # What we read ourselves is never more than the file, unless values overlap. Those
+        # could make a small file take hours. Pages may share a small table.
+        self._bytes_left = reader.size + SHARED_BYTES
+        # Each part of the block that something points to, by where it starts and ends.
+        self._used: list[tuple[int, int]] = [self._tiff.head]
+
+    def has_unused_data(self, data: bytes) -> bool:
+        return has_data_outside(data, self._used)
 
     def blocks(self) -> Iterator[Block]:
         while self._waiting:
@@ -151,6 +190,8 @@ class _Walk:
                 yield ReadGap.TOO_MUCH_METADATA
                 continue
             self._tags_left -= len(directory.entries)
+            self._used.append(directory.place)
+            self._used += map(self._tiff.place_of, directory.entries)
             yield from self._directory(offset, role, directory)
 
     def _directory(self, offset: int, role: _Role, directory: Directory) -> Iterator[Block]:
@@ -158,7 +199,7 @@ class _Walk:
         if not (directory.is_whole if role in _PICTURES else directory.has_all_entries):
             yield ReadGap.DAMAGED
         exif = self._decoded(offset)
-        position = _position(exif) if role is _Role.GPS else None
+        position = position_of(exif) if role is _Role.GPS else None
         if position is not None:
             yield Observation(MetadataKind.GPS, GPS_POSITION, position)
         seen: set[int] = set()
@@ -166,14 +207,27 @@ class _Walk:
             if entry.tag in seen or entry.size is None:
                 # Pillow keeps the first of two, and none of an unknown type.
                 yield ReadGap.DAMAGED
-            elif entry.size and not (position and entry.tag in _POSITION_TAGS):
+            elif not (position and entry.tag in _POSITION_TAGS):
                 yield from self._entry(entry, role, exif)
             seen.add(entry.tag)
         if role in _PICTURES:
             yield from self._picture(role, directory, exif)
-            if directory.next_offset:
-                follows = self._after_first if role is _Role.PICTURE else role
-                self._waiting.append((directory.next_offset, follows))
+        # No format has a use for a directory after one of EXIF or GPS, so one there is hidden.
+        if directory.next_offset and self._has_next(role, directory):
+            is_thumbnail = role is _Role.PICTURE and not self._is_file
+            follows = _Role.THUMBNAIL if is_thumbnail else role
+            self._waiting.append((directory.next_offset, follows))
+
+    def _has_next(self, role: _Role, directory: Directory) -> bool:
+        """Whether the directory has room for the offset of a next one.
+
+        Some programs leave it out after EXIF or GPS, and a value starts there.
+        """
+        end = directory.place[1]
+        return role in _PICTURES or all(
+            value_end <= end - self._tiff.next_length or start >= end
+            for start, value_end in map(self._tiff.place_of, directory.entries)
+        )
 
     def _decoded(self, offset: int) -> Image.Exif:
         exif = Image.Exif()
@@ -185,6 +239,11 @@ class _Walk:
         return exif
 
     def _entry(self, entry: Entry, role: _Role, exif: Image.Exif) -> Iterator[Block]:
+        name = _name(entry.tag, role)
+        if not entry.size:
+            # The core skips it, unless it does not know the name.
+            yield Observation(MetadataKind.EXIF, name, text_value(""))
+            return
         if role not in _NAMES:
             if entry.tag in _POINTERS:
                 yield from self._follow(entry)
@@ -200,7 +259,7 @@ class _Walk:
         if isinstance(value, ReadGap):
             yield value
         else:
-            yield Observation(MetadataKind.EXIF, _name(entry.tag, role), value)
+            yield Observation(MetadataKind.EXIF, name, value)
 
     def _follow(self, entry: Entry) -> Iterator[Block]:
         role = _POINTERS[entry.tag]
@@ -215,6 +274,9 @@ class _Walk:
         self._waiting.extend((offset, role) for offset in offsets[: MAX_PICTURES + 1])
 
     def _bytes_of(self, entry: Entry) -> bytes | ReadGap:
+        self._bytes_left -= entry.size or 0
+        if self._bytes_left < 0:
+            return ReadGap.DAMAGED
         try:
             raw = self._tiff.bytes_of(entry)
         except DamagedError:
@@ -235,7 +297,7 @@ class _Walk:
         return self._decoded_value(entry, role, exif)
 
     def _decoded_value(self, entry: Entry, role: _Role, exif: Image.Exif) -> Value | ReadGap:
-        value = _get(exif, entry.tag)
+        value = pillow_value(exif, entry.tag)
         if value is None:
             return ReadGap.DAMAGED
         if isinstance(value, str):
@@ -243,7 +305,7 @@ class _Walk:
             return text_value(decode_text(value.encode("latin-1")))
         if isinstance(value, bytes):
             return self._binary(value, entry, role)
-        numbers = _numbers(value)
+        numbers = numbers_in(value)
         # Pillow keeps the first number where it expects one.
         return numbers_value(numbers) if len(numbers) == entry.count else ReadGap.DAMAGED
 
@@ -256,48 +318,114 @@ class _Walk:
             else entry.tag == ExifTags.Base.UserComment
         )
         if is_coded:
-            coded = _coded_text(raw, is_big_endian=self._tiff.endian == ">")
+            coded = coded_text(raw, is_big_endian=self._tiff.endian == ">")
             if coded is not None:
                 return text_value(coded)
-        text = _readable(raw)
+        text = readable_text(raw)
         if text is not None:
             return text_value(text)
         if entry.type == _BYTE and len(raw) <= MAX_NUMBERS:
-            return numbers_value(tuple(float(byte) for byte in raw))
+            return numbers_value(tuple(raw))
         return bytes_value(len(raw))
 
     def _picture(self, role: _Role, directory: Directory, exif: Image.Exif) -> Iterator[Block]:
-        """The picture the directory describes, where it is not one the reader of a page sees."""
-        jpeg = None
+        """The picture the directory describes, unless it is the one the file is there to show."""
         by_tag = {entry.tag: entry for entry in directory.entries}
-        if _JPEG_OFFSET in by_tag and _JPEG_LENGTH in by_tag:
-            jpeg = self._jpeg(by_tag[_JPEG_OFFSET], by_tag[_JPEG_LENGTH])
-        has_pixels = jpeg is not None or ExifTags.Base.StripOffsets in by_tag
-        if role is _Role.THUMBNAIL and has_pixels:
-            yield _preview(PreviewPlace.EXIF, jpeg, exif)
-        elif _is_smaller_copy(exif):
-            yield _preview(PreviewPlace.TIFF, jpeg, exif)
+        strips = self._strips(by_tag)
+        self._used += strips
+        jpeg = None
+        size = None
+        if _JPEG_OFFSET in by_tag:
+            jpeg, size = self._jpeg(by_tag[_JPEG_OFFSET], by_tag.get(_JPEG_LENGTH))
+        is_first = role is _Role.PICTURE and self._pictures == 1
+        compression = pillow_value(exif, ExifTags.Base.Compression)
+        if self._is_file:
+            is_shown = is_first and not _is_smaller_copy(exif)
+            # An old way to store the page itself.
+            is_other = not is_shown or (jpeg is not None and compression != _OLD_JPEG)
+        else:
+            has_pixels = not by_tag.keys().isdisjoint(_PIXEL_OFFSETS)
+            is_other = jpeg is not None or (has_pixels and not is_first)
+        if is_other:
+            place = PreviewPlace.TIFF if self._is_file else PreviewPlace.EXIF
+            length = len(jpeg) if isinstance(jpeg, bytes) else 0
+            yield preview(place, size or _size(exif), length)
         if isinstance(jpeg, ReadGap):
             yield jpeg
         elif jpeg is not None:
             yield JpegBlock(jpeg)
+        tables = by_tag.get(ExifTags.Base.JPEGTables)
+        if tables is not None and tables.size:
+            raw = self._bytes_of(tables)
+            yield raw if isinstance(raw, ReadGap) else JpegBlock(raw)
+        if compression in _JPEG_COMPRESSIONS:
+            yield from self._jpeg_strips(strips)
 
-    def _jpeg(self, offset_entry: Entry, length_entry: Entry) -> bytes | ReadGap:
+    def _strips(self, by_tag: Mapping[int, Entry]) -> list[tuple[int, int]]:
+        """Where each strip or tile of the picture starts and ends, as far as the tags say."""
+        places: list[tuple[int, int]] = []
+        for offset_tag, length_tag in _PIXEL_PLACES:
+            if offset_tag in by_tag and length_tag in by_tag:
+                try:
+                    offsets = self._tiff.offsets_of(by_tag[offset_tag])
+                    lengths = self._tiff.offsets_of(by_tag[length_tag])
+                except DamagedError:
+                    continue
+                places += [
+                    (offset, offset + length)
+                    for offset, length in zip(offsets, lengths, strict=False)
+                    if length
+                ]
+        return places
+
+    def _jpeg_strips(self, strips: list[tuple[int, int]]) -> Iterator[Block]:
+        """What is in the strips that are JPEG streams of their own."""
+        for start, end in strips:
+            self._bytes_left -= end - start
+            if self._bytes_left < 0:
+                yield ReadGap.DAMAGED
+                return
+            if end - start > MAX_BLOCK_BYTES:
+                yield ReadGap.TOO_LARGE_PART
+                continue
+            try:
+                self._reader.seek(start)
+                yield from walk_jpeg(reader_of(self._reader.read(end - start)))
+            except DamagedError:
+                yield ReadGap.DAMAGED
+                return
+
+    def _jpeg(
+        self, offset_entry: Entry, length_entry: Entry | None
+    ) -> tuple[bytes | ReadGap, tuple[int, int] | None]:
+        """The JPEG a directory points to, and its width and height where it says them."""
+        size = None
         try:
-            offsets = self._tiff.offsets_of(offset_entry)
-            lengths = self._tiff.offsets_of(length_entry)
-            if len(offsets) != 1 or len(lengths) != 1:
-                return ReadGap.DAMAGED
-            if lengths[0] > MAX_BLOCK_BYTES:
-                return ReadGap.TOO_LARGE_PART
-            self._reader.seek(offsets[0])
-            return self._reader.read(lengths[0])
-        except DamagedError:
-            return ReadGap.DAMAGED
+            (offset,) = self._tiff.offsets_of(offset_entry)
+            self._reader.seek(offset)
+            size = jpeg_size(self._reader)
+            if length_entry is None:
+                return ReadGap.DAMAGED, size
+            (length,) = self._tiff.offsets_of(length_entry)
+            if length > MAX_BLOCK_BYTES:
+                return ReadGap.TOO_LARGE_PART, size
+            self._used.append((offset, offset + length))
+            self._reader.seek(offset)
+            return self._reader.read(length), size
+        # ValueError: more than one offset or length, or none.
+        except DamagedError, ValueError:
+            return ReadGap.DAMAGED, size
 
 
-_DEGREES_MINUTES_SECONDS: Final = 3
 _OLD_SMALLER_COPY: Final = 2
+# Compression 6 of TIFF 6.0. The two below store each strip as a JPEG stream.
+_OLD_JPEG: Final = 6
+_JPEG_COMPRESSIONS: Final = frozenset({7, 34892})
+_PIXEL_PLACES: Final = (
+    (ExifTags.Base.StripOffsets, ExifTags.Base.StripByteCounts),
+    (ExifTags.Base.TileOffsets, ExifTags.Base.TileByteCounts),
+)
+_PIXEL_OFFSETS: Final = frozenset(offset for offset, _ in _PIXEL_PLACES)
 _JPEG_OFFSET: Final = ExifTags.Base.JpegIFOffset
 _JPEG_LENGTH: Final = ExifTags.Base.JpegIFByteCount
 _POSITION_TAGS: Final = frozenset(range(ExifTags.GPS.GPSLatitudeRef, ExifTags.GPS.GPSAltitudeRef))
@@ -313,88 +441,13 @@ def _name(tag: int, role: _Role) -> str:
     return NEWER_NAMES.get(tag, f"0x{tag:04x}")
 
 
-def _get(exif: Image.Exif, tag: int) -> object:
-    """A tag's value as Pillow decodes it, or None when it is not there or cannot be decoded."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        # Pillow raises a KeyError for some tags with the wrong number of values,
-        # and `get` turns that into None too.
-        return exif.get(tag)
-
-
-def _numbers(value: object) -> tuple[float, ...]:
-    """A value of Pillow's as numbers. A zero denominator gives nan."""
-    parts = cast(tuple[object, ...], value) if isinstance(value, tuple) else (value,)
-    return tuple(float(part) for part in parts)  # pyright: ignore[reportArgumentType] # Pillow gives only numbers for the types that are neither text nor bytes
-
-
-def numbers_value(numbers: tuple[float, ...]) -> Value:
-    shown = ", ".join(f"{number:.10g}" for number in numbers)
-    return Value(ValueForm.NUMBERS, shown, len(shown))
-
-
-def _readable(raw: bytes) -> str | None:
-    """`raw` as text when every byte of it is, and None for anything else."""
-    try:
-        text = raw.rstrip(b"\0").decode("utf-8")
-    except UnicodeDecodeError:
-        return None
-    return text if all(letter.isprintable() or letter in "\t\r\n" for letter in text) else None
-
-
-def _coded_text(raw: bytes, *, is_big_endian: bool) -> str | None:
-    """A text that starts with the name of its encoding, or None when it names none we know."""
-    code, rest = raw[:8], raw[8:]
-    if code == b"UNICODE\0":
-        return decode_utf16(rest, is_big_endian=is_big_endian)
-    if code == b"JIS\0\0\0\0\0":
-        return rest.decode("iso2022_jp", "replace")
-    if code in {b"ASCII\0\0\0", bytes(8)}:
-        return decode_text(rest)
-    return None
-
-
-def _position(exif: Image.Exif) -> Value | None:
-    """Latitude and longitude in decimal degrees, or None when a part is missing or unusable."""
-    latitude = _degrees(exif, ExifTags.GPS.GPSLatitudeRef, "NS", limit=90)
-    longitude = _degrees(exif, ExifTags.GPS.GPSLongitudeRef, "EW", limit=180)
-    if latitude is None or longitude is None:
-        return None
-    # Seven decimals are about a centimetre. Adding 0 turns -0 into 0.
-    shown = ", ".join(
-        f"{round(degrees, 7) + 0:.7f}".rstrip("0").rstrip(".") for degrees in (latitude, longitude)
-    )
-    return Value(ValueForm.NUMBERS, shown, len(shown))
-
-
-def _degrees(exif: Image.Exif, ref_tag: int, directions: str, *, limit: int) -> float | None:
-    """One half of a position. Its value is in the tag after the one with its direction."""
-    direction = _get(exif, ref_tag)
-    value = _get(exif, ref_tag + 1)
-    if not isinstance(direction, str) or isinstance(value, str | bytes | None):
-        return None
-    letter = direction.strip("\0 ").upper()
-    numbers = _numbers(value)
-    if letter not in set(directions) or len(numbers) > _DEGREES_MINUTES_SECONDS:
-        return None
-    if not all(math.isfinite(number) and number >= 0 for number in numbers):
-        return None
-    degrees = sum(number / 60**power for power, number in enumerate(numbers))
-    if degrees > limit:
-        return None
-    return -degrees if letter in "SW" else degrees
-
-
 def _is_smaller_copy(exif: Image.Exif) -> bool:
-    kind = _get(exif, ExifTags.Base.NewSubfileType)
-    old_kind = _get(exif, ExifTags.Base.SubfileType)
+    kind = pillow_value(exif, ExifTags.Base.NewSubfileType)
+    old_kind = pillow_value(exif, ExifTags.Base.SubfileType)
     return (isinstance(kind, int) and kind % 2 == 1) or old_kind == _OLD_SMALLER_COPY
 
 
-def _preview(place: PreviewPlace, jpeg: bytes | ReadGap | None, exif: Image.Exif) -> Observation:
-    if isinstance(jpeg, bytes):
-        return preview(place, jpeg_size(reader_of(jpeg)), len(jpeg))
-    width = _get(exif, ExifTags.Base.ImageWidth)
-    height = _get(exif, ExifTags.Base.ImageLength)
-    size = (width, height) if isinstance(width, int) and isinstance(height, int) else None
-    return preview(place, size, 0)
+def _size(exif: Image.Exif) -> tuple[int, int] | None:
+    width = pillow_value(exif, ExifTags.Base.ImageWidth)
+    height = pillow_value(exif, ExifTags.Base.ImageLength)
+    return (width, height) if isinstance(width, int) and isinstance(height, int) else None

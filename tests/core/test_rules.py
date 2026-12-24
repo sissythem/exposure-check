@@ -1,9 +1,12 @@
 import pytest
 
-from exposure_check.core.field_tables import FIELDS, FileCategoryKey
+from exposure_check.core.field_table import FileCategoryKey
+from exposure_check.core.field_tables import FIELDS
 from exposure_check.core.file_read import (
     MetadataKind,
     Observation,
+    Value,
+    ValueForm,
     bytes_value,
     text_value,
 )
@@ -38,6 +41,14 @@ def _field(name: str, value: str = "x", kind: MetadataKind = MetadataKind.EXIF) 
         (MetadataKind.PREVIEW, "Thumbnail in EXIF", FileCategoryKey.PREVIEW),
         (MetadataKind.EXIF, "ExposureTime", None),
         (MetadataKind.XMP, "crs:Exposure2012", None),
+        (MetadataKind.XMP, "crs:LensProfileMatchKeyExifModel", FileCategoryKey.DEVICE),
+        (MetadataKind.XMP, "crs:NegativeCachePath", FileCategoryKey.FILE_NAME),
+        (MetadataKind.XMP, "xmpMM:SaveID", FileCategoryKey.IDENTIFIER),
+        (MetadataKind.XMP, "xmpMM:DerivedFrom", FileCategoryKey.FILE_NAME),
+        (MetadataKind.PNG, "iTXt/language", FileCategoryKey.FREE_TEXT),
+        (MetadataKind.EXIF, "CompositeImageExposureTimes", None),
+        (MetadataKind.XMP, "plus:CreditLineRequired", None),
+        (MetadataKind.XMP, "mwg-rs:Type", None),
     ],
 )
 def test_a_field_has_the_category_of_what_it_gives_away(
@@ -55,6 +66,7 @@ def test_a_field_has_the_category_of_what_it_gives_away(
         (MetadataKind.EXIF, "crs:Exposure2012"),
         (MetadataKind.PNG_TEXT, "author"),
         (MetadataKind.XMP, "dc:Zebedee"),
+        (MetadataKind.XMP, "crs:Owner"),
     ],
 )
 def test_a_field_that_is_not_in_the_table_raises_and_is_not_named(
@@ -73,7 +85,7 @@ def test_every_category_has_a_field() -> None:
 
 
 def test_empty_values_are_no_finding_and_not_unknown() -> None:
-    blank = [_field("CameraOwnerName", " \0 "), _field("Made up", ""), _field("Artist", "\t")]
+    blank = [_field("CameraOwnerName", " \0 "), _field("Artist", "\t")]
 
     assert judge(blank) == ((), None)
 
@@ -102,3 +114,87 @@ def test_ten_unknown_fields_are_named_once_each_and_all_are_counted() -> None:
     assert unknown is not None
     assert (unknown.total, unknown.names_left_out) == (12, 2)
     assert unknown.names[0] == FieldName(MetadataKind.EXIF, "0x0000")
+
+
+def test_an_unknown_field_is_named_even_when_it_is_empty() -> None:
+    _, unknown = judge([_field("Zebedee Quorn", "", MetadataKind.PNG_TEXT)])
+
+    assert unknown is not None
+    assert unknown.names == (FieldName(MetadataKind.PNG_TEXT, "Zebedee Quorn"),)
+
+
+@pytest.mark.parametrize(
+    ("kind", "field", "value"),
+    [
+        (MetadataKind.EXIF, "ExifVersion", "0232"),
+        (MetadataKind.EXIF, "InteropIndex", "R98"),
+        (MetadataKind.EXIF, "GPSImgDirectionRef", "T"),
+        (MetadataKind.XMP, "xmp:Rating", "-1"),
+        (MetadataKind.XMP, "xmpRights:Marked", "True"),
+        (MetadataKind.XMP, "dc:format", "image/jpeg"),
+        (MetadataKind.XMP, "tiff:XResolution", "720000/10000"),
+        (MetadataKind.XMP, "crs:WhiteBalance", "As Shot"),
+        (MetadataKind.XMP, "crs:ToneCurvePV2012", "255, 255"),
+        (MetadataKind.XMP, "crs:Dabs", "d 0.501465 0.391602"),
+        (MetadataKind.XMP, "plus:CreditLineRequired", "http://ns.useplus.org/ldf/vocab/CR-NRQ"),
+        (MetadataKind.XMP, "mwg-rs:Type", "Face"),
+        (MetadataKind.XMP, "stArea:unit", "normalized"),
+    ],
+)
+def test_a_setting_that_holds_what_it_is_for_is_harmless(
+    kind: MetadataKind, field: str, value: str
+) -> None:
+    assert judge([_field(field, value, kind)]) == ((), None)
+
+
+@pytest.mark.parametrize(
+    "observation",
+    [
+        _field("Compression", "Zebedee Quorn"),
+        _field("xmp:Rating", "Zebedee Quorn", MetadataKind.XMP),
+        _field("crs:Exposure2012", "Zebedee Quorn", MetadataKind.XMP),
+        _field("crs:ToneCurve", "1" * 300 + "Zebedee Quorn", MetadataKind.XMP),
+        Observation(MetadataKind.EXIF, "FileSource", bytes_value(26)),
+    ],
+)
+def test_a_setting_that_holds_anything_else_is_named_as_not_checked(
+    observation: Observation,
+) -> None:
+    findings, unknown = judge([observation])
+
+    assert findings == ()
+    assert unknown is not None
+    assert unknown.names == (FieldName(observation.kind, observation.field),)
+
+
+def test_data_is_expected_only_where_the_format_has_it() -> None:
+    fields = ("CFAPattern", "StripOffsets", "JPEGTables")
+
+    assert judge([Observation(MetadataKind.EXIF, field, bytes_value(500)) for field in fields]) == (
+        (),
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "observation",
+    [
+        Observation(
+            MetadataKind.PREVIEW, "Picture after the first", Value(ValueForm.PIXELS, "4x3", 3)
+        ),
+        _field("Artist", "Z" * 301),
+        Observation(MetadataKind.EXIF, "ImageUniqueID", bytes_value(16)),
+    ],
+    ids=["pictures of one size", "texts with one start", "data of one length"],
+)
+def test_two_fields_that_may_differ_are_both_counted(observation: Observation) -> None:
+    (finding,), _ = judge([observation, observation])
+
+    assert finding.total_fields == 2
+
+
+def test_two_unknown_names_that_were_cut_are_both_counted() -> None:
+    _, unknown = judge([_field("Z" * 300, kind=MetadataKind.PNG_TEXT)] * 2)
+
+    assert unknown is not None
+    assert unknown.total == 2

@@ -8,6 +8,7 @@ is left out because it was written in an unusual way.
 
 import base64
 import binascii
+import re
 from collections.abc import Iterator, Mapping
 from typing import Final
 
@@ -17,10 +18,10 @@ from defusedxml.ElementTree import DefusedXMLParser, ParseError
 from exposure_check.adapters.image_blocks import (
     Block,
     JpegBlock,
-    jpeg_size,
     preview,
     reader_of,
 )
+from exposure_check.adapters.jpeg_blocks import jpeg_size
 from exposure_check.core.file_read import (
     MetadataKind,
     Observation,
@@ -31,6 +32,14 @@ from exposure_check.core.file_read import (
 
 # Parsing takes several times the memory and about a quarter of a second for each MiB.
 MAX_XMP_BYTES: Final = 4 * 1024 * 1024
+# The parser writes the whole address in front of every name, so a long one takes gigabytes.
+_MAX_ADDRESS_LENGTH: Final = 300
+
+# What Adobe asks for around the block. Anything more in it is text like any other.
+_PLAIN_MARKER: Final = re.compile(
+    r"""begin=(['"])\ufeff?\1 id=(['"])W5M0MpCehiHzreSzNTczkc9d\2(?: bytes=(['"])\d*\3)?"""
+    r"""|end=(['"])[rw]\4"""
+)
 
 _RDF: Final = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 
@@ -63,8 +72,6 @@ PREFIXES: Final[Mapping[str, str]] = {
     "http://www.metadataworkinggroup.com/schemas/regions/": "mwg-rs",
 }
 
-# Attributes that only say how the XML is written.
-_NOTATION: Final = frozenset({"rdf:parseType", "rdf:datatype"})
 # RDF's two ways to give a property its value as an attribute.
 _VALUES: Final = frozenset({"rdf:resource", "rdf:value"})
 _LINK_TO_CREDENTIALS: Final = "dcterms:provenance"
@@ -73,9 +80,7 @@ _THUMBNAIL: Final = "xmpGImg:image"
 
 def walk_xmp(data: bytes) -> Iterator[Block]:
     """Every property in one block of XMP. What came before damage is still handed out."""
-    if not data.startswith((b"\xff\xfe", b"\xfe\xff")):
-        # Some programs pad the block with NULs, which are not XML.
-        data = data.strip(b"\0 \t\r\n")
+    data = _without_padding(data)
     if len(data) > MAX_XMP_BYTES:
         yield ReadGap.TOO_LARGE_PART
         return
@@ -87,6 +92,15 @@ def walk_xmp(data: bytes) -> Iterator[Block]:
         yield gap
 
 
+def _without_padding(data: bytes) -> bytes:
+    """`data` without the NULs that some programs put after it, which are not XML."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff", b"<\0", b"\0<")):
+        # UTF-16, where a NUL can be half of the last letter.
+        length = len(data.rstrip(b"\0"))
+        return data[: length + length % 2]
+    return data.strip(b"\0 \t\r\n")
+
+
 def _parse(data: bytes, properties: _Properties) -> ReadGap | None:
     if not data:
         return None
@@ -96,6 +110,8 @@ def _parse(data: bytes, properties: _Properties) -> ReadGap | None:
         parser.close()
     except DefusedXmlException:
         return ReadGap.REFUSED_XMP
+    except _LongAddressError:
+        return ReadGap.TOO_LARGE_PART
     # ValueError and LookupError: an encoding the parser does not take or know.
     except ParseError, ValueError, LookupError:
         return ReadGap.DAMAGED
@@ -103,7 +119,9 @@ def _parse(data: bytes, properties: _Properties) -> ReadGap | None:
 
 
 def _meaning(name: str, text: str) -> Iterator[Block]:
-    if name == _LINK_TO_CREDENTIALS:
+    if not text:
+        yield Observation(MetadataKind.XMP, name, text_value(""))
+    elif name == _LINK_TO_CREDENTIALS:
         yield ReadGap.CONTENT_CREDENTIALS
     elif name == _THUMBNAIL:
         try:
@@ -117,13 +135,26 @@ def _meaning(name: str, text: str) -> Iterator[Block]:
         yield Observation(MetadataKind.XMP, name, text_value(text))
 
 
+class _LongAddressError(Exception):
+    """A namespace has an address that is too long to go in front of every name."""
+
+
 class _Properties:
-    """Takes what the parser meets, and keeps each text with the name of its property."""
+    """Takes what the parser meets, and keeps each text with the name of its property.
+
+    A property without a text of its own is kept once, as an empty one: the
+    core skips it, unless it does not know the name.
+    """
 
     def __init__(self) -> None:
         self.found: list[tuple[str, str]] = []
         # The name and the text so far of each element that is open.
         self._open: list[tuple[str, list[str]]] = []
+        self._empty: set[str] = set()
+
+    def start_ns(self, _prefix: str, address: str, /) -> None:
+        if len(address) > _MAX_ADDRESS_LENGTH:
+            raise _LongAddressError
 
     def start(self, tag: str, attributes: dict[str, str], /) -> None:
         name = _name(tag)
@@ -134,7 +165,7 @@ class _Properties:
         for attribute, value in attributes.items():
             attribute_name = _name(attribute)
             is_default_language = (attribute_name, value) == ("xml:lang", "x-default")
-            if attribute_name not in _NOTATION and not is_default_language:
+            if not is_default_language:
                 self._keep(name if attribute_name in _VALUES else attribute_name, value)
 
     def data(self, text: str, /) -> None:
@@ -148,8 +179,7 @@ class _Properties:
         self._keep("comment", text)
 
     def pi(self, target: str, text: str | None = None, /) -> None:
-        # The marker that Adobe asks for around the whole block.
-        if target != "xpacket":
+        if target != "xpacket" or not _PLAIN_MARKER.fullmatch((text or "").strip()):
             self._keep("instruction", f"{target} {text or ''}")
 
     def close(self) -> None:
@@ -158,6 +188,9 @@ class _Properties:
     def _keep(self, name: str, text: str) -> None:
         if text.strip("\0 \t\r\n"):
             self.found.append((name, text))
+        elif name not in self._empty:
+            self._empty.add(name)
+            self.found.append((name, ""))
 
 
 def _name(tag: str) -> str:

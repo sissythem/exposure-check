@@ -188,6 +188,23 @@ def creator(name: str = OWNER) -> bytes:
     return xmp(f"<dc:creator><rdf:Seq><rdf:li>{name}</rdf:li></rdf:Seq></dc:creator>")
 
 
+def jpeg_strip(data: bytes) -> bytes:
+    """A TIFF file of one page, whose one strip is the JPEG stream `data`."""
+
+    def build(offset: int) -> bytes:
+        return tiff(
+            (
+                short(0x100, 64),
+                short(0x101, 48),
+                short(0x103, 7),
+                Tag(0x111, LONG, 1, struct.pack("<I", offset)),
+                Tag(0x117, LONG, 1, struct.pack("<I", len(data))),
+            )
+        )
+
+    return build(len(build(0))) + data
+
+
 def example_photo() -> bytes:
     """The photo in examples/: a picture of nothing, with metadata as a camera writes it."""
     image = picture(160, 120)

@@ -143,7 +143,7 @@ def main(  # noqa: PLR0913 # one parameter for each option of the command
 
     Exit codes, which add up:
 
-    0: everything was checked and nothing was found, which is not a clearance.
+    0: nothing was found and no part we noticed was left unchecked; not a clearance.
 
     1: something was found.
 

@@ -6,6 +6,7 @@ this list.
 """
 
 import struct
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final, Literal
 
@@ -13,6 +14,7 @@ from exposure_check.adapters.byte_reader import MAX_BLOCK_BYTES, ByteReader, Dam
 
 _TIFF: Final = 42
 _BIG_TIFF: Final = 43
+_STRAY_BYTES: Final = 4
 
 # Bytes for one value of each type. 17 and 18 are BigTIFF's, 129 is EXIF 3.0's UTF-8 text.
 _SIZES: Final = {
@@ -45,6 +47,8 @@ class Directory:
     next_offset: int
     has_all_entries: bool
     has_next_offset: bool
+    # Where the directory itself starts and ends.
+    place: tuple[int, int]
 
     @property
     def is_whole(self) -> bool:
@@ -64,6 +68,9 @@ class TiffReader:
         self.is_big = version == _BIG_TIFF
         if version not in {_TIFF, _BIG_TIFF}:
             raise DamagedError
+        # The offset of the next directory, at the end of each.
+        self.next_length = 8 if self.is_big else 4
+        self.head = (0, 16 if self.is_big else 8)
         # BigTIFF gives the size of an offset, always 8, and two zeros first.
         self.first_offset = (
             self._number("Q", reader.read(8)) if self.is_big else self._number("I", head[4:])
@@ -84,16 +91,26 @@ class TiffReader:
         if present > most_entries:
             return None
         raw = self.reader.read(present * layout.size)
-        next_length = struct.calcsize(self.endian + offset_format)
-        has_next_offset = present == count and self.reader.left >= next_length
+        has_next_offset = present == count and self.reader.left >= self.next_length
+        next_offset = (
+            self._number(offset_format, self.reader.read(self.next_length))
+            if has_next_offset
+            else 0
+        )
         return Directory(
             entries=tuple(Entry(*fields) for fields in layout.iter_unpack(raw)),
-            next_offset=self._number(offset_format, self.reader.read(next_length))
-            if has_next_offset
-            else 0,
+            next_offset=next_offset,
             has_all_entries=present == count,
             has_next_offset=has_next_offset,
+            place=(offset, self.reader.position),
         )
+
+    def place_of(self, entry: Entry) -> tuple[int, int]:
+        """Where the value of a tag starts and ends, or nowhere when the directory holds it."""
+        if entry.size is None or entry.size <= len(entry.inline):
+            return 0, 0
+        start = self._number("Q" if self.is_big else "I", entry.inline)
+        return start, start + entry.size
 
     def bytes_of(self, entry: Entry) -> bytes | None:
         """The value of a tag as it is in the file. None when it is larger than any we read."""
@@ -118,3 +135,17 @@ class TiffReader:
     def _number(self, letter: str, raw: bytes) -> int:
         (number,) = struct.unpack(self.endian + letter, raw)
         return number
+
+
+def has_data_outside(data: bytes, places: Iterable[tuple[int, int]]) -> bool:
+    """Whether `data` has anything outside these places, each a start and an end.
+
+    Zeros are padding. So are up to four other bytes: Paint.NET, for one, leaves
+    that many after its EXIF.
+    """
+    position = 0
+    for start, end in sorted([*places, (len(data), len(data))]):
+        if start > position and len(data[position:start].strip(b"\0")) > _STRAY_BYTES:
+            return True
+        position = max(position, end)
+    return False

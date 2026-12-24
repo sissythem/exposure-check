@@ -1,17 +1,17 @@
-"""Walk a JPEG, PNG or WebP file and hand out every block that can hold metadata.
+"""Walk a PNG or WebP file and hand out every block that can hold metadata.
 
 An image library reads what it needs to show a picture and leaves out the rest
 without a word: an earlier text with the same name, a second photo after the
 first, a text after the pixels. So this walk looks at every block of the file.
 It passes over pixels and the blocks that only describe them, and hands out
 anything else, even a block it does not know. It gives no block a meaning.
+`jpeg_blocks.py` does the same for a JPEG.
 
 A walk that meets the end of the file too early raises `DamagedError`, after
 everything before it was handed out.
 """
 
 import io
-import re
 import struct
 import zlib
 from collections.abc import Iterator
@@ -20,7 +20,6 @@ from typing import Final
 
 from exposure_check.adapters.byte_reader import MAX_BLOCK_BYTES, ByteReader, DamagedError
 from exposure_check.adapters.text import decode_text
-from exposure_check.adapters.tiff_directories import TiffReader
 from exposure_check.core.file_read import (
     MetadataKind,
     Observation,
@@ -60,205 +59,27 @@ type Block = ExifBlock | XmpBlock | JpegBlock | Observation | ReadGap
 
 
 def preview(place: PreviewPlace, pixels: tuple[int, int] | None, length: int) -> Observation:
-    """Another picture in the file, by its width and height, or by its length in bytes."""
+    """Another picture in the file, by its width and height, or by its length in bytes.
+
+    A length of 0 is one we do not know.
+    """
     if pixels is None or min(pixels) < 1:
-        return Observation(MetadataKind.PREVIEW, place, bytes_value(max(1, length)))
+        return Observation(MetadataKind.PREVIEW, place, bytes_value(length))
     shown = "{}x{}".format(*pixels)
     return Observation(MetadataKind.PREVIEW, place, Value(ValueForm.PIXELS, shown, len(shown)))
 
 
-def _unknown(kind: MetadataKind, name: str, length: int) -> Observation:
-    # At least 1, because an empty value is no finding, and the block is there.
-    return Observation(kind, name, bytes_value(max(1, length)))
+def unknown(kind: MetadataKind, name: str, length: int) -> Observation:
+    """A block we have no reader for. The core does not have its name in a table either."""
+    return Observation(kind, name, bytes_value(length))
 
 
 def reader_of(data: bytes) -> ByteReader:
     return ByteReader(io.BytesIO(data))
 
 
-# --- JPEG ---
-
-_FILL: Final = 0xFF
-_START: Final = 0xD8
-_END: Final = 0xD9
-_START_OF_SCAN: Final = 0xDA
-_COMMENT: Final = 0xFE
-# Markers with no length after them: they belong in the pixels or start a picture.
-_NEVER_BETWEEN_SEGMENTS: Final = frozenset({0x00, 0x01, *range(0xD0, 0xD8), _START})
-_APP: Final = range(0xE0, 0xF0)
-_FRAMES: Final = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
-# Frames, Huffman and other tables, restart intervals, and the number of lines.
-_PIXEL_SEGMENTS: Final = _FRAMES | {0xC4, 0xCC, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF}
-# In the pixels, FF is followed by 00 or a restart marker. Any other marker ends them.
-_MARKER_AFTER_PIXELS: Final = re.compile(rb"\xff[^\x00\xd0-\xd7\xff]")
-_STEP: Final = 1024 * 1024
-
-_XMP_NAME: Final = b"http://ns.adobe.com/xap/1.0/\0"
-_LONG_XMP_NAME: Final = b"http://ns.adobe.com/xmp/extension/\0"
-_ADOBE_LENGTH: Final = 12
-# Up to where the pixels of a thumbnail start.
-_JFIF_LENGTH: Final = 14
-_JFXX_LENGTH: Final = 8
-# Version, number of pictures, and where each one is. Others can identify a picture.
-_PLAIN_MPF_TAGS: Final = frozenset({0xB000, 0xB001, 0xB002})
-
-
-def walk_jpeg(reader: ByteReader) -> Iterator[Block]:
-    """Every block of a JPEG, and of each picture that follows the first in the same file."""
-    pictures = 1
-    in_picture = False
-    for _ in range(MAX_BLOCKS):
-        if not in_picture:
-            if reader.read(2) != bytes((0xFF, _START)):
-                raise DamagedError
-            in_picture = True
-        marker = _next_marker(reader)
-        if marker == _END:
-            reader.skip_zeros()
-            if not reader.left:
-                return
-            head = reader.read_up_to(3)
-            reader.seek(reader.position - len(head))
-            if head != b"\xff\xd8\xff":
-                yield ReadGap.DATA_AFTER_END
-                return
-            if pictures == MAX_PICTURES:
-                yield ReadGap.TOO_MANY_PICTURES
-                return
-            pictures += 1
-            in_picture = False
-            yield preview(PreviewPlace.AFTER_THE_FIRST, _size_ahead(reader), reader.left)
-            continue
-        length = int.from_bytes(reader.read(2)) - 2
-        if length < 0:
-            raise DamagedError
-        if marker in _PIXEL_SEGMENTS:
-            reader.skip(length)
-        elif marker == _START_OF_SCAN:
-            reader.skip(length)
-            _skip_pixels(reader)
-        else:
-            yield from _segment(marker, reader.read(length))
-    yield ReadGap.TOO_MUCH_METADATA
-
-
-def jpeg_size(reader: ByteReader) -> tuple[int, int] | None:
-    """The width and height of the JPEG that starts here, or None if it does not say."""
-    try:
-        reader.skip(2)
-        for _ in range(MAX_BLOCKS):
-            marker = _next_marker(reader)
-            if marker in {_END, _START_OF_SCAN}:
-                return None
-            length = int.from_bytes(reader.read(2)) - 2
-            if marker in _FRAMES:
-                _, height, width = struct.unpack(">BHH", reader.read(5))
-                return width, height
-            reader.skip(max(0, length))
-    except DamagedError:
-        pass
-    return None
-
-
-def _size_ahead(reader: ByteReader) -> tuple[int, int] | None:
-    start = reader.position
-    size = jpeg_size(reader)
-    reader.seek(start)
-    return size
-
-
-def _next_marker(reader: ByteReader) -> int:
-    if reader.read(1) != b"\xff":
-        raise DamagedError
-    # Any number of FF bytes may come before the marker.
-    while (marker := reader.read(1)[0]) == _FILL:
-        pass
-    if marker in _NEVER_BETWEEN_SEGMENTS:
-        raise DamagedError
-    return marker
-
-
-def _skip_pixels(reader: ByteReader) -> None:
-    while part := reader.read_up_to(_STEP):
-        found = _MARKER_AFTER_PIXELS.search(part)
-        if found is not None:
-            reader.seek(reader.position - len(part) + found.start())
-            return
-        # The marker's two bytes can fall on either side of a step.
-        if part.endswith(b"\xff") and reader.left:
-            reader.seek(reader.position - 1)
-    raise DamagedError
-
-
-def _segment(marker: int, data: bytes) -> Iterator[Block]:
-    if marker == _COMMENT:
-        yield Observation(MetadataKind.JPEG, "comment", text_value(decode_text(data)))
-        return
-    name = f"APP{marker - _APP.start}" if marker in _APP else f"0x{marker:02x}"
-    known = _app_segment(name, data) if marker in _APP else None
-    if known is None:
-        yield _unknown(MetadataKind.JPEG, name, len(data))
-    else:
-        yield from known
-
-
-def _app_segment(name: str, data: bytes) -> tuple[Block, ...] | None:
-    """What is in an application segment, or None when it is not one we know."""
-    known: tuple[Block, ...] | None = None
-    match name:
-        case "APP0":
-            known = _jfif(data)
-        case "APP1" if data.startswith(b"Exif\0"):
-            known = (ExifBlock(data[6:]),)
-        case "APP1" if data.startswith(_XMP_NAME):
-            known = (XmpBlock(data.removeprefix(_XMP_NAME)),)
-        case "APP1" if data.startswith(_LONG_XMP_NAME):
-            known = (ReadGap.SPLIT_XMP,)
-        case "APP2" if data.startswith(b"ICC_PROFILE\0"):
-            known = (ReadGap.COLOUR_PROFILE,)
-        case "APP2" if data.startswith(b"MPF\0") and _is_plain_mpf(data[4:]):
-            known = ()
-        case "APP11" if data.startswith(b"JP") and b"jumb" in data[:24]:
-            known = (ReadGap.CONTENT_CREDENTIALS,)
-        case "APP13" if data.startswith(b"Photoshop "):
-            known = (ReadGap.PHOTOSHOP_DATA,)
-        case "APP14" if data.startswith(b"Adobe") and len(data) == _ADOBE_LENGTH:
-            known = ()
-        case _:
-            pass
-    return known
-
-
-def _jfif(data: bytes) -> tuple[Block, ...] | None:
-    """The thumbnail in a JFIF or JFXX segment. None when the segment holds anything more."""
-    if data.startswith(b"JFIF\0") and len(data) >= _JFIF_LENGTH:
-        width, height = data[12], data[13]
-        if len(data) != _JFIF_LENGTH + 3 * width * height:
-            return None
-        if not width * height:
-            return ()
-        return (preview(PreviewPlace.JFIF, (width, height), len(data)),)
-    if data.startswith(b"JFXX\0\x10"):
-        jpeg = data[6:]
-        size = jpeg_size(reader_of(jpeg))
-        return (preview(PreviewPlace.JFIF, size, len(jpeg)), JpegBlock(jpeg))
-    # Colours in a palette, or three bytes for each pixel.
-    if data.startswith((b"JFXX\0\x11", b"JFXX\0\x13")) and len(data) >= _JFXX_LENGTH:
-        return (preview(PreviewPlace.JFIF, (data[6], data[7]), len(data)),)
-    return None
-
-
-def _is_plain_mpf(data: bytes) -> bool:
-    """Whether a list of the pictures in the file holds no more than where they are."""
-    try:
-        tiff = TiffReader(reader_of(data))
-        directory = tiff.directory_at(tiff.first_offset)
-    except DamagedError:
-        return False
-    if directory is None or not directory.is_whole or directory.next_offset:
-        return False
-    return {entry.tag for entry in directory.entries} <= _PLAIN_MPF_TAGS
-
+# What an XMP block starts with in a JPEG, and in a raw profile that came from one.
+XMP_NAME: Final = b"http://ns.adobe.com/xap/1.0/\0"
 
 # --- PNG ---
 
@@ -312,7 +133,7 @@ def _png_chunk(name: bytes, data: bytes, unpacker: _Unpacker) -> Iterator[Block]
         case b"caBX":
             yield ReadGap.CONTENT_CREDENTIALS
         case _:
-            yield _unknown(MetadataKind.PNG, name.decode("latin-1"), len(data))
+            yield unknown(MetadataKind.PNG, name.decode("latin-1"), len(data))
 
 
 def _png_text(name: bytes, data: bytes, unpacker: _Unpacker) -> Iterator[Block]:
@@ -327,7 +148,9 @@ def _png_text(name: bytes, data: bytes, unpacker: _Unpacker) -> Iterator[Block]:
         rest = rest[1:]
     elif name == b"iTXt":
         is_packed = rest[:1] == b"\1"
-        _language, _, rest = rest[2:].partition(b"\0")
+        language, _, rest = rest[2:].partition(b"\0")
+        if language and language != b"x-default":
+            yield Observation(MetadataKind.PNG, "iTXt/language", text_value(decode_text(language)))
         translated, _, rest = rest.partition(b"\0")
         if translated:
             # The keyword in another language, which is a text like any other.
@@ -361,16 +184,16 @@ def _raw_profile(keyword: str, text: bytes) -> Iterator[Block]:
         yield ReadGap.DAMAGED
     kind = keyword.removeprefix(_RAW_PROFILE).lower()
     match kind:
-        case "exif" | "app1" if not data.startswith(_XMP_NAME):
+        case "exif" | "app1" if not data.startswith(XMP_NAME):
             yield ExifBlock(data)
         case "xmp" | "app1":
-            yield XmpBlock(data.removeprefix(_XMP_NAME))
+            yield XmpBlock(data.removeprefix(XMP_NAME))
         case "iptc" | "8bim":
             yield ReadGap.PHOTOSHOP_DATA
         case "icc" | "icm":
             yield ReadGap.COLOUR_PROFILE
         case _:
-            yield _unknown(MetadataKind.PNG_TEXT, keyword, len(data))
+            yield unknown(MetadataKind.PNG_TEXT, keyword, len(data))
 
 
 class _Unpacker:
@@ -412,6 +235,7 @@ def walk_webp(reader: ByteReader) -> Iterator[Block]:
     # The size counts what follows it.
     end = int.from_bytes(reader.read(4), "little") + _CHUNK_HEAD
     reader.skip(4)
+    has_picture = False
     for _ in range(MAX_BLOCKS):
         if reader.position + _CHUNK_HEAD > min(end, reader.size):
             break
@@ -423,6 +247,7 @@ def walk_webp(reader: ByteReader) -> Iterator[Block]:
             continue
         if reader.position + length > end:
             raise DamagedError
+        has_picture = has_picture or name in _WEBP_PIXEL_CHUNKS
         if name in _WEBP_PIXEL_CHUNKS or length <= _PLAIN_WEBP_CHUNKS.get(name, -1):
             reader.skip(length)
         elif length > MAX_BLOCK_BYTES:
@@ -435,7 +260,7 @@ def walk_webp(reader: ByteReader) -> Iterator[Block]:
     else:
         yield ReadGap.TOO_MUCH_METADATA
         return
-    if end > reader.size:
+    if end > reader.size or not has_picture:
         raise DamagedError
     yield from _after_end(reader)
 
@@ -451,7 +276,7 @@ def _webp_chunk(name: bytes, data: bytes) -> Block:
         case b"C2PA":
             return ReadGap.CONTENT_CREDENTIALS
         case _:
-            return _unknown(MetadataKind.WEBP, name.decode("latin-1"), len(data))
+            return unknown(MetadataKind.WEBP, name.decode("latin-1"), len(data))
 
 
 def _after_end(reader: ByteReader) -> Iterator[Block]:

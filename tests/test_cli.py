@@ -500,6 +500,8 @@ READ_GAPS = {
     " so the rest were not read.",
     ReadGap.TOO_MUCH_METADATA: "it has more metadata than this version reads,"
     " so the rest was not read.",
+    ReadGap.UNUSED_DATA: "its EXIF holds data that no field points to,"
+    " which this version cannot read.",
     ReadGap.DATA_AFTER_END: "it has data after the end of the image,"
     " which this version cannot read.",
 }
@@ -544,14 +546,16 @@ def test_a_field_we_do_not_know_is_named_without_its_value_and_exits_2(
     assert exit_code == 2
     assert (
         "  Nothing was found in what was checked.\n"
-        "  Not checked: 2 metadata fields this version does not know:"
+        "  Not checked: 2 metadata fields this version does not know,"
+        " or whose value it did not expect:"
         " EXIF 0xc4a5, XMP {http://example.org/q/}Tag.\n"
     ) in output
     assert SENTINEL not in output
     assert report["files"][0]["not_checked"] == [
         {
             "reason": "unknown_fields",
-            "message": "2 metadata fields this version does not know.",
+            "message": "2 metadata fields this version does not know,"
+            " or whose value it did not expect.",
             "total_fields": 2,
             "fields": [
                 {"kind": "exif", "field": "0xc4a5"},

@@ -5,7 +5,7 @@ type check. Every text is a sentence that follows "Not checked:" or a similar
 label, and none holds a value from a file, the draft or the model.
 """
 
-from typing import Final, assert_never
+from typing import Final, Literal, assert_never
 
 from exposure_check.core.draft import MAX_PROPOSALS, ModelErrorReason
 from exposure_check.core.draft_read import NotCheckedReason, RefusalReason
@@ -156,17 +156,29 @@ def _read_gap_text(reason: ReadGap) -> str:
                 "it has C2PA content credentials, or a link to them,"
                 " which this version cannot read yet."
             )
-        case ReadGap.TOO_LARGE_PART:
-            text = "a part of its metadata is larger than this version reads."
-        case ReadGap.TOO_MANY_PICTURES:
-            text = "it holds more pictures than this version reads, so the rest were not read."
-        case ReadGap.TOO_MUCH_METADATA:
-            text = "it has more metadata than this version reads, so the rest was not read."
+        case ReadGap.TOO_LARGE_PART | ReadGap.TOO_MANY_PICTURES | ReadGap.TOO_MUCH_METADATA:
+            text = _limit_text(reason)
         case ReadGap.DATA_AFTER_END:
             text = "it has data after the end of the image, which this version cannot read."
+        case ReadGap.UNUSED_DATA:
+            text = "its EXIF holds data that no field points to, which this version cannot read."
         case _:
             assert_never(reason)
     return text
+
+
+def _limit_text(
+    reason: Literal[ReadGap.TOO_LARGE_PART, ReadGap.TOO_MANY_PICTURES, ReadGap.TOO_MUCH_METADATA],
+) -> str:
+    match reason:
+        case ReadGap.TOO_LARGE_PART:
+            return "a part of its metadata is larger than this version reads."
+        case ReadGap.TOO_MANY_PICTURES:
+            return "it holds more pictures than this version reads, so the rest were not read."
+        case ReadGap.TOO_MUCH_METADATA:
+            return "it has more metadata than this version reads, so the rest was not read."
+        case _:
+            assert_never(reason)
 
 
 def metadata_kind_name(kind: MetadataKind) -> str:
@@ -195,7 +207,7 @@ def metadata_kind_name(kind: MetadataKind) -> str:
 
 def unknown_fields_text(total: int) -> str:
     fields = "1 metadata field" if total == 1 else f"{total:,} metadata fields"
-    return f"{fields} this version does not know"
+    return f"{fields} this version does not know, or whose value it did not expect"
 
 
 def model_error_text(reason: ModelErrorReason) -> str:

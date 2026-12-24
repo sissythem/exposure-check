@@ -103,7 +103,7 @@ def test_the_result_the_cases_below_change_is_a_good_one() -> None:
         pytest.param(_result(form="bytes", value="", length=-1), id="less than no bytes"),
         pytest.param(_result(form="numbers"), id="numbers that are words"),
         pytest.param(_result(form="numbers", value="1\n", length=2), id="numbers and a line end"),
-        pytest.param(_result(form="numbers", value="1" * 401, length=401), id="a long number"),
+        pytest.param(_result(form="numbers", value="1" * 521, length=521), id="a long number"),
         pytest.param(_result(form="pixels", value="4 by 3", length=6), id="pixels in words"),
         pytest.param(_result(form="colour"), id="a form we do not have"),
     ],

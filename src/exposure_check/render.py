@@ -52,9 +52,21 @@ _UNSEEN_CHARACTERS: Final = frozenset(
 _PLAIN_NAME: Final = re.compile(r"[A-Za-z0-9_.:/#{}?=&%~+-]+")
 
 
+# Enough blanks push what follows them to the start of a line on the screen,
+# where it could pass for a sentence of ours.
+_LONG_BLANK: Final = re.compile(r"[ \u00a0\u1680\u2000-\u200a\u202f\u205f\u2800\u3000]{4,}")
+_SEE_THE_FILE: Final = "See the file itself for the rest"
+
+
 def visible(text: str) -> str:
-    """`text` with each character that would not show written as an escape, such as `\\x1b`."""
-    return "".join(_escape(character) if _is_unseen(character) else character for character in text)
+    """`text` with each character that would not show written as an escape, such as `\\x1b`.
+
+    A long run of blanks is replaced by how many there were.
+    """
+    marked = _LONG_BLANK.sub(lambda blanks: f" [{len(blanks[0])} spaces] ", text)
+    return "".join(
+        _escape(character) if _is_unseen(character) else character for character in marked
+    )
 
 
 def _is_unseen(character: str) -> bool:
@@ -97,7 +109,7 @@ def _file_finding_lines(file: FileReport) -> Iterator[str]:
             yield f"    {_field_name(field.kind, field.field)}: {_value(field.value)}"
         if finding.fields_left_out:
             left_out = _count(finding.fields_left_out, "more field")
-            yield f"    {left_out} not shown ({finding.total_fields:,} in all)"
+            yield f"    {left_out} not shown ({finding.total_fields:,} in all). {_SEE_THE_FILE}."
     if not file.findings and file.has_result:
         yield "  Nothing was found in what was checked."
 
@@ -120,7 +132,7 @@ def _field_name(kind: MetadataKind, field: str) -> str:
 def _value(value: Value) -> str:
     match value.form:
         case ValueForm.TEXT if value.is_cut:
-            shown = f"the first {len(value.shown)} of {value.length:,} characters"
+            shown = f"the first {len(value.shown)} of {value.length:,} characters. {_SEE_THE_FILE}"
             text = f"{_quoted(value.shown)} ({shown})"
         case ValueForm.TEXT:
             text = _quoted(value.shown)
@@ -128,6 +140,8 @@ def _value(value: Value) -> str:
             text = value.shown
         case ValueForm.PIXELS:
             text = value.shown.replace("x", " by ") + " pixels"
+        case ValueForm.BYTES if not value.length:
+            text = "of unknown size"
         case ValueForm.BYTES:
             text = f"{value.length:,} byte{'' if value.length == 1 else 's'} of data, not shown"
         case _:

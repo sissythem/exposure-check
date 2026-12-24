@@ -159,8 +159,10 @@ source_modules = [
 forbidden_modules = [
     "defusedxml",
     "exposure_check.adapters.exif",
+    "exposure_check.adapters.exif_values",
     "exposure_check.adapters.image_blocks",
     "exposure_check.adapters.images",
+    "exposure_check.adapters.jpeg_blocks",
     "exposure_check.adapters.tiff_directories",
     "exposure_check.adapters.worker",
     "exposure_check.adapters.xmp",

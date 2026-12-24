@@ -40,7 +40,7 @@ MAX_READ_MEMORY_BYTES: Final = 2 * 1024**3
 
 
 class ExitFlag(IntFlag):
-    """The parts of the exit code. 0 means everything was checked and nothing found."""
+    """The parts of the exit code. 0 means nothing was found or left unchecked."""
 
     FOUND = 1
     NOT_CHECKED = 2

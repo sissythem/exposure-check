@@ -22,8 +22,8 @@ MAX_RESULT_BYTES: Final = 1024 * 1024
 # How much of one text is kept. A field's name is cut there too, as a file can make one up.
 MAX_TEXT_LENGTH: Final = 300
 
-# Twenty numbers of up to 17 characters, with the ", " between them.
-_MAX_NUMBERS_LENGTH: Final = 400
+# Twenty numbers of up to 24 characters, with the ", " between them.
+_MAX_NUMBERS_LENGTH: Final = 520
 
 _NUMBER: Final = r"(?:-?[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?|nan|-?inf)"
 _NUMBERS: Final = re.compile(rf"{_NUMBER}(?:, {_NUMBER})*")
@@ -50,7 +50,7 @@ class PreviewPlace(StrEnum):
     EXIF = "Thumbnail in EXIF"
     JFIF = "Thumbnail in JFIF"
     XMP = "Thumbnail in XMP"
-    TIFF = "Smaller copy in TIFF"
+    TIFF = "Another picture in TIFF"
     AFTER_THE_FIRST = "Picture after the first"
 
 
@@ -77,7 +77,8 @@ class Value:
 
     @property
     def is_empty(self) -> bool:
-        return self.length == 0
+        # Data of length 0 is a picture whose length we do not know.
+        return self.form is ValueForm.TEXT and self.length == 0
 
     @property
     def is_cut(self) -> bool:
@@ -107,6 +108,7 @@ class ReadGap(StrEnum):
     TOO_MANY_PICTURES = "too_many_pictures"
     TOO_MUCH_METADATA = "too_much_metadata"
     DATA_AFTER_END = "data_after_end"
+    UNUSED_DATA = "unused_data"
 
 
 @dataclass(frozen=True, slots=True)

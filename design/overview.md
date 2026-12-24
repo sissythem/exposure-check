@@ -175,10 +175,10 @@ flowchart LR
   same advisory level and is shown with the category's own description, written by us, not the
   model's wording. Proposals that fail a check are counted in the report by reason, never dropped
   quietly. Nothing the tool prints calls a file or draft safe.
-- **The report** lists findings by file, then anything that could not be checked and why. The
-  exit code adds up: 1 when something was found, 2 when anything could not be checked, so 3 means
-  both and 0 means everything was checked and nothing found. A run that breaks exits 2, never 1.
-  A file the tool cannot read is never reported as clean.
+- **The report** lists findings by file, then anything that could not be checked and why. The exit
+  code adds up: 1 when something was found, 2 when anything could not be checked, so 3 means both
+  and 0 means nothing was found and no part we noticed was left unchecked. A run that breaks exits
+  2, never 1. A file the tool cannot read is never reported as clean.
 
 ## The local model
 
@@ -209,8 +209,19 @@ before the run.
   passage came and went between runs, partly depending on whether Ollama had just loaded the model
   (`design/decisions.md`, "a repeated read can differ, even at temperature 0").
 - **Some metadata in images is named, not read:** camera maker notes, IPTC and other Photoshop data,
-  colour profiles, and fields that are not in our table. The report lists each as not checked. In a
-  TIFF file, data that no directory points to is not noticed.
+  colour profiles, XMP that is split, has a document type or is too large, and fields that are not
+  in our table. The report lists each as not checked.
+- **Some data in images is not noticed,** and an image with it can still exit with code 0:
+  - in a TIFF file, data that nothing in the file points to, and metadata inside picture data that
+    is compressed in another way than JPEG, such as WebP or JPEG 2000;
+  - in EXIF, up to four stray bytes in a row, and the unused bytes of a tag with a short value. If
+    the EXIF also has maker notes or is damaged, other data that no field points to is not named,
+    though the file is then listed as not checked anyway;
+  - a number that means something in a field for a setting, such as a telephone number as a rating;
+  - text written into a table about the pixels that still has a size or shape the format allows, such
+    as a palette or a histogram;
+  - an address in XMP that is declared and then not used;
+  - anything hidden in the pixels or in their compressed data.
 - **No image or audio understanding.** Faces, reflections, landmarks, screen contents and voices
   are not checked.
 - **Printer dots need a good scan, DEDA, and the journalist to say which images are scans.**
