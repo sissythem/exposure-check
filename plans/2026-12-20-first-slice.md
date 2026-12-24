@@ -87,8 +87,8 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 
 5. **Report and command line.** `core/report.py` (findings and not-checked items by file, exit
    flags), file type detection by content, non-regular files refused, text and JSON renderers,
-   `--draft`, `--model`, `--no-draft-read`, `--json`. `--model` is required with `--draft` until
-   piece 4b records a default.
+   `--draft`, `--model`, `--no-draft-read`, `--json`. Until piece 4b records a default, a
+   draft given without `--model` is reported as not checked.
    **Done when:** `CliRunner` tests show exit 2 for an unknown file and a missing model, 1 for a
    finding, 3 for both, and no file created in the working directory.
 
@@ -150,9 +150,9 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | 2. Draft proposals in core    | done      | #3 |
 | 3. Ollama adapter             | done      | #4 |
 | 3b. Whitespace in passages    | done      | #5 |
-| 4. Draft evals                | in review | #6 |
+| 4. Draft evals                | done      | #6 |
 | 4b. The default model         | planned   |    |
-| 5. Report and command line    | planned   |    |
+| 5. Report and command line    | in review | #8 |
 | 6. Worker processes           | planned   |    |
 | 7. Images                     | planned   |    |
 | 8. Office properties          | planned   |    |

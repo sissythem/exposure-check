@@ -73,7 +73,7 @@ def test_findings_are_shown_with_our_descriptions_and_exit_1(
     assert exit_code == 1
     assert output.startswith("The draft was sent in 1 chunk.\n")
     assert '"board meeting": line 9 (offset 476), line 10 (offset 571)' in output
-    assert "  Chunk 0 proposal 5: its category is not in the table." in output
+    assert "  Chunk 0 proposal 5: its category is not one of ours." in output
     assert "Chunks not checked:\n  None." in output
     assert "seniority" not in output
 

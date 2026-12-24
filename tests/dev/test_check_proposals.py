@@ -33,7 +33,7 @@ that only some people use.
     "third floor of\\nthe company's Pellingham office": line 10 (offset 601)
 Model errors (proposals not kept):
   Proposal 4: a passage does not appear in the draft, even allowing for spacing.
-  Proposal 5: its category is not in the table.
+  Proposal 5: its category is not one of ours.
   Proposal 6: a passage does not appear in the draft, even allowing for spacing.
 """
 

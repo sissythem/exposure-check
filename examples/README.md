@@ -3,14 +3,51 @@
 Each part of exposure-check adds an invented example here, with the one command that shows its
 output. Every person, place and device in these files is made up.
 
-## The command's help
+## The report
 
 ```sh
-uv run --locked exposure-check --help
+uv run --locked exposure-check examples/draft-proposals.json --draft examples/draft.md --no-draft-read
 ```
 
-This is all the command does so far. Run without arguments, it prints the same help and exits
-with code 2, because nothing was checked.
+This needs no model server. It prints the report and exits with code 2, because nothing was checked:
+
+```text
+examples/draft-proposals.json
+  Not checked: the start of the file does not match any type this tool knows.
+
+Draft: examples/draft.md
+  Not checked: the draft read was turned off with --no-draft-read.
+
+The draft read is advisory: the model misses some details and flags others wrongly.
+A run with no findings is not a clearance: these files and this text may still expose a source.
+```
+
+With [Ollama](https://ollama.com) running and a model pulled, this reads the invented draft:
+
+```sh
+uv run --locked exposure-check --draft examples/draft.md --model qwen3:4b
+```
+
+Each `Found:` line is our description of a kind of detail, with the draft's own words and the lines
+they are on. Suggestions that failed our checks are counted by reason. What is found depends on the
+model.
+
+### The report as JSON
+
+Add `--json` to either command. The fields are:
+
+- `schema_version`: 1. It goes up when a field is removed, renamed or changes meaning.
+- `files`: for each file its `path`, its `type` (or null when it is not known) and `not_checked`, a
+  list of `reason` and `message`.
+- `draft`: null when no draft was given. Otherwise its `path`, whether it was `sent` to the
+  model, and `not_checked`. Only a draft that was sent has the other fields: `part_count`,
+  `findings` and `suggestions_not_kept`. In `not_checked`, each item then names its `part`,
+  counted from 1.
+- `findings`: left out when nothing was found and no part was checked in full. An empty list means
+  that nothing was found in what was checked. Each finding has a `category`, its `description` and
+  its `passages`. A passage has its `text`, the `line` of each of its first ten `places`, and
+  `total_places`.
+- `notes`: the sentences that end the text report.
 
 ## The check of the model's proposals about a draft
 

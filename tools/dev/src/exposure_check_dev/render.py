@@ -8,14 +8,12 @@ the model's own wording, and neither ever calls a draft safe or clean.
 
 import json
 from collections.abc import Iterable
-from typing import assert_never
 
 from exposure_check.core.draft import (
     MAX_PROPOSALS,
     Category,
     FoundPassage,
     ModelError,
-    ModelErrorReason,
     ProposalCheck,
 )
 from exposure_check.core.draft_read import (
@@ -23,20 +21,16 @@ from exposure_check.core.draft_read import (
     ChunkNotChecked,
     DraftRead,
     DraftRefused,
-    NotCheckedReason,
     ReadFinding,
     RefusalReason,
 )
+from exposure_check.core.report import ExitFlag, read_flags
+from exposure_check.core.wording import model_error_text, part_not_checked_text, refusal_text
 
 _FINDINGS = "Draft findings (advisory: the model misses some details):"
 _NONE_KEPT = "  None kept. This does not mean the draft cannot expose a source."
 _MODEL_ERRORS = "Model errors (proposals not kept):"
 _NONE = "  None."
-
-# Exit flags, as the command line will use them: 1 when something was found,
-# 2 when anything could not be checked, so 3 means both.
-FOUND = 1
-NOT_CHECKED = 2
 
 
 def render_check(check: ProposalCheck) -> str:
@@ -65,7 +59,7 @@ def render_read(read: DraftRead | DraftRefused) -> str:
     if isinstance(read, DraftRefused):
         if read.reason is RefusalReason.DRAFT_EMPTY:
             return "The draft is empty: nothing was sent."
-        return f"The draft was not checked: {_refusal_text(read.reason)}"
+        return f"The draft was not checked: {refusal_text(read.reason)}"
     noun = "chunk" if read.chunk_count == 1 else "chunks"
     lines = [f"The draft was sent in {read.chunk_count} {noun}.", _FINDINGS]
     for finding in read.findings:
@@ -86,9 +80,7 @@ def render_read(read: DraftRead | DraftRefused) -> str:
 
 def exit_code(read: DraftRead | DraftRefused) -> int:
     """1 for findings, 2 for anything not checked, 3 for both; a refusal is 2."""
-    if isinstance(read, DraftRefused):
-        return NOT_CHECKED
-    return (FOUND if read.findings else 0) | (NOT_CHECKED if read.not_checked else 0)
+    return ExitFlag.NOT_CHECKED if isinstance(read, DraftRefused) else read_flags(read)
 
 
 def _finding_head(label: str, category: Category) -> str:
@@ -114,77 +106,12 @@ def _sources(finding: ReadFinding) -> str:
 
 
 def _error_line(label: str, error: ModelError) -> str:
-    return f"  {label}: {_model_error_text(error.reason)}."
+    return f"  {label}: {model_error_text(error.reason)}"
 
 
 def _chunk_error_line(error: ChunkModelError) -> str:
-    return f"  Chunk {error.chunk} proposal {error.proposal}: {_model_error_text(error.reason)}."
+    return f"  Chunk {error.chunk} proposal {error.proposal}: {model_error_text(error.reason)}"
 
 
 def _not_checked_line(item: ChunkNotChecked) -> str:
-    return f"  Chunk {item.chunk}: {_not_checked_text(item.reason)}."
-
-
-def _model_error_text(reason: ModelErrorReason) -> str:
-    match reason:
-        case ModelErrorReason.UNKNOWN_CATEGORY:
-            return "its category is not in the table"
-        case ModelErrorReason.NO_PASSAGES:
-            return "it quotes no passage"
-        case ModelErrorReason.TOO_MANY_PASSAGES:
-            return "it quotes more passages than the cap allows"
-        case ModelErrorReason.EMPTY_PASSAGE:
-            return "a passage is empty"
-        case ModelErrorReason.PASSAGE_TOO_LONG:
-            return "a passage is longer than the cap allows"
-        case ModelErrorReason.PASSAGE_NOT_IN_DRAFT:
-            return "a passage does not appear in the draft, even allowing for spacing"
-        case _:
-            assert_never(reason)
-
-
-def _not_checked_text(reason: NotCheckedReason) -> str:
-    # One return, so the table of seven reasons stays one exhaustive match.
-    match reason:
-        case NotCheckedReason.REQUEST_FAILED:
-            text = "the request to the model server failed"
-        case NotCheckedReason.TIMED_OUT:
-            text = "the model server did not answer in time"
-        case NotCheckedReason.REDIRECTED:
-            text = "the model server answered with a redirect, which is not followed"
-        case NotCheckedReason.REPLY_TOO_LARGE:
-            text = "the reply was larger than the cap allows"
-        case NotCheckedReason.MALFORMED_REPLY:
-            text = "the reply did not have the expected shape"
-        case NotCheckedReason.CUT_SHORT:
-            text = "the reply was cut short at its length limit"
-        case NotCheckedReason.OVER_PROPOSAL_CAP:
-            text = (
-                f"the reply had more than {MAX_PROPOSALS} proposals;"
-                " those within the cap were still checked"
-            )
-        case _:
-            assert_never(reason)
-    return text
-
-
-def _refusal_text(reason: RefusalReason) -> str:
-    # One return, so the table stays one exhaustive match.
-    match reason:
-        case RefusalReason.DRAFT_EMPTY:
-            text = "the draft is empty, so nothing was sent."
-        case RefusalReason.MODEL_IS_CLOUD:
-            text = "the model's name marks it as a cloud model, so the draft was not sent."
-        case RefusalReason.HOST_NOT_LOOPBACK:
-            text = "the model server must be at a literal loopback address, such as 127.0.0.1."
-        case RefusalReason.SERVER_UNREACHABLE:
-            text = "could not reach the model server. Is Ollama running?"
-        case RefusalReason.MODEL_NOT_FOUND:
-            text = "the model server does not have this model. Pull it with `ollama pull`."
-        case RefusalReason.MODEL_IS_REMOTE:
-            text = "the model server runs this model somewhere else, so the draft was not sent."
-        case RefusalReason.SERVER_REPLY_UNUSABLE:
-            text = "the model server's answer about the model could not be used."
-        case _:
-            assert_never(reason)
-    return text
+    return f"  Chunk {item.chunk}: {part_not_checked_text(item.reason)}"
