@@ -13,25 +13,12 @@ decide what to change. Code checks your answer before anyone sees it.
 
 ## What to look for
 
-Look for details that could narrow down who the confidential source is, or who could have known
-or seen what the story reports. Use only these categories:
+Look for details that could narrow down who the source is, or who could have known or seen what
+the story reports. Use only these categories:
 
 {{categories}}
 
-A story names people, organisations, places and dates on purpose. Unless they narrow down the
-source, do not flag:
-
-- officials, spokespeople and politicians speaking on the record, or what they said;
-- organisations, towns, public places and public events, and details many people share;
-- quotes from anyone but the source. Flag wording only when it is the confidential source's own
-  words or copied from a document few people had.
-
-A named person the source works with or dealt with, and a date or time only a few people would
-know, can narrow down the source: flag them.
-
-Most stories hold only a few such details, and most categories will have none. Do not look for
-one in each category. A story with no confidential source has nothing to flag, and then
-`{"proposals": []}` is the right answer.
+Ignore details that many people share, and facts about public figures that are already public.
 
 ## How to answer
 
@@ -41,8 +28,7 @@ one in each category. A story with no confidential source has nothing to flag, a
 - Its `passages` are the words in the story that make up the concern. When the concern is several
   details together, give each detail as its own passage, up to {{max_passages}}.
 - Copy each passage exactly as it appears in the story: the same letters, case, spaces, line breaks
-  and punctuation. Do not correct, shorten or rephrase it. A passage that starts in the middle of a
-  sentence starts with a small letter, as in the story. A passage that is not an exact copy is
+  and punctuation. Do not correct, shorten or rephrase it. A passage that is not an exact copy is
   thrown away.
 - Keep each passage short: the words that carry the detail, never more than
   {{max_passage_length}} characters.

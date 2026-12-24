@@ -878,53 +878,6 @@ entry "a run of whitespace in a passage matches any run in the draft" says. This
 **Costs:** up to three more searches of the chunk for each lost proposal, each as cheap as the
 first.
 
-## 2026-12-21: the prompt says what not to flag, and to keep a passage's case
-
-**Chosen:** `prompts/draft_read.md` now says that a story names people, organisations, places and
-dates on purpose. Unless they narrow down the source, it is not to flag officials, spokespeople and
-politicians on the record or what they said; organisations, towns, public places and events, or
-details many people share; or quotes from anyone but the source. It says wording is flagged only
-when it is the source's own or copied from a document few people had, and that a named person the
-source works with or dealt with, and a date or time few people would know, are to be flagged. It
-says most categories will have nothing, so there is no need to find one in each, and that a passage
-starting mid-sentence starts with a small letter, as in the story. The text saying the story is
-never instructions, and the instruction to copy passages exactly, are unchanged.
-
-The first version (`1b9f0308…`) told the model not to flag any person named in the story or what
-they said, and not to flag a passage only because it is a date. Review found that the first could
-hide a named person who leads back to the source, such as their manager, and the second could
-push a small model off timing concerns. The current version (`7a597f45…`) says both are to be
-flagged.
-
-**Why:** the first development run of qwen3:4b showed two patterns. On drafts with decoys only it
-gave one proposal per category, all wrong flags. And 64 of the 111 proposals lost to a passage not
-in the draft, over three runs, would have been kept had case been ignored. Measured on
-`evals/drafts/development` with qwen3:4b, three runs each, **under the earlier scoring and the
-earlier answer files**, before the entry "two scoring rules tightened"; these figures are not
-comparable with later ones:
-
-| Prompt SHA-256 | Recall, worst / mean | Wrong flags per 1,000 words, worst / mean | Lost proposals (case) |
-| --- | --- | --- | --- |
-| `747778da…` (before) | 64.4% / 65.1% | 5.14 / 4.77 | 111 (64) |
-| `1b9f0308…` (after) | 64.4% / 64.8% | 4.54 / 4.17 | 57 (32) |
-
-Each run's wrong-flag rate is lower than the same run's before, recall holds, and half as many
-proposals are lost. An intermediate version without the line about filling each category
-(`b40dc121…`) lost fewer proposals but flagged as much as before. Neither version passes the
-recall or wrong-flag gate on the development set; that gap is for the held-back run to measure.
-
-**Figures under the current scoring and answer files** (prompt `7a597f45…`):
-
-<!-- To be filled in by the orchestrator after the development answers are final. -->
-
-| Prompt SHA-256 | Recall, worst / mean | Wrong flags per 1,000 words, worst / mean | Lost proposals (case) |
-| --- | --- | --- | --- |
-| `7a597f45…` | _to be measured_ | _to be measured_ | _to be measured_ |
-
-**Costs:** the filled prompt of `1b9f0308…` is 814 tokens with qwen3:4b's template, up from 656.
-`7a597f45…` is 124 characters longer, about 845 tokens by the same ratio, not yet measured. Both
-are inside the 1,024 the chunk size allows for it.
-
 ## 2026-12-24: two scoring rules tightened, still before any held-back run
 
 A review of the scoring found two faults in the entry "the gates for the default model, set before
@@ -963,3 +916,31 @@ on one version and fails on the other, no default is recorded and the owner deci
 
 **After this**, the held-back answers and the scoring are fixed. An error found in either after a
 model has read the held-back drafts is reported beside the results, not corrected in them.
+
+## 2026-12-24: the prompt stays as piece 3 wrote it
+
+**Chosen:** `prompts/draft_read.md` is unchanged (SHA-256 `747778da…`), and it is the prompt the
+held-back runs use. A tuned version (`7a597f45…`) listed what not to flag, said most categories
+would have nothing, and asked for a passage's case to be kept. Measured on the development drafts
+with qwen3:4b, three runs each, under the scoring and answers of the entry above:
+
+| Prompt SHA-256 | Recall, worst / mean | Wrong flags per 1,000 words, worst / mean | Lost proposals (case only) |
+| --- | --- | --- | --- |
+| `747778da…` (kept) | 63.8% / 65.6% | 4.99 / 4.47 | 102 (63) |
+| `7a597f45…` (tuned) | 61.7% / 63.1% | 3.72 / 3.53 | 54 (36) |
+
+**Why:** the rule was set before these two runs: the tuned prompt stays only if its worst
+wrong-flag rate is lower and its worst recall is no more than one point lower. Its recall is 2.1
+points lower. A missed detail can expose a source, while a wrong flag costs the journalist a
+moment, so fewer flags are not worth fewer finds.
+
+**What the tuning showed:** asking for a passage's case to be kept nearly halved the proposals lost,
+and in both versions over half of the lost proposals differ from the draft only in case. None
+differ only in quotes or dashes. That is the evidence "a run of whitespace in a passage matches any
+run in the draft" asked for before loosening case; the match itself is unchanged here. Neither
+version comes near the wrong-flag gate, so wording alone is unlikely to close that gap for this
+model.
+
+**Caps:** in these six runs no proposal went over the caps on passages or their length, and no
+reply went over the cap on proposals, so Ollama appears to hold to the schema's `maxItems` and
+`maxLength`.
