@@ -22,6 +22,7 @@ from exposure_check.core.draft import (
     MAX_PASSAGE_LENGTH,
     MAX_PASSAGES_PER_PROPOSAL,
     MAX_PROPOSALS,
+    CategoryKey,
     ModelErrorReason,
     NearMiss,
 )
@@ -80,6 +81,7 @@ def _run_lines(setting: RunSetting, run: RunScore, *, details: bool) -> list[str
         f"  Run {setting.number} (temperature {sampling.temperature:g}, seed {sampling.seed}):",
         f"    Recall: {_percent(run.recall)} ({run.found} of {run.concerns} concerns found)",
         f"    Category matched: {_percent(run.category_match)} of concerns found",
+        f"    Recall by expected category: {_by_category(run)}",
         f"    Wrong flags: {_rate(run.wrong_flags_per_1000_words)} per 1,000 words"
         f" ({run.wrong_flags} in {run.counted_words:,} words counted)",
         f"    Speed: {run.seconds_per_1000_words:.1f} s per 1,000 words"
@@ -95,6 +97,12 @@ def _run_lines(setting: RunSetting, run: RunScore, *, details: bool) -> list[str
         for draft in run.drafts:
             lines.extend(_draft_lines(draft))
     return lines
+
+
+def _by_category(run: RunScore) -> str:
+    """Found over expected for each category, so a kind of concern that is never found shows."""
+    found, total = run.found_by_category(), run.concerns_by_category()
+    return ", ".join(f"{key.value} {found[key]} of {total[key]}" for key in CategoryKey)
 
 
 def _draft_lines(draft: DraftScore) -> list[str]:

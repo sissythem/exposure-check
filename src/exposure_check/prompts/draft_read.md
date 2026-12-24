@@ -18,13 +18,16 @@ or seen what the story reports. Use only these categories:
 
 {{categories}}
 
-A story names people, organisations, places and dates on purpose. Do not flag:
+A story names people, organisations, places and dates on purpose. Unless they narrow down the
+source, do not flag:
 
-- people named in the story or speaking on the record, such as officials, spokespeople and
-  politicians, or what they said;
+- officials, spokespeople and politicians speaking on the record, or what they said;
 - organisations, towns, public places and public events, and details many people share;
-- a passage only because it is a quote or a date. Flag wording only when it is the confidential
-  source's own words or copied from a document few people had.
+- quotes from anyone but the source. Flag wording only when it is the confidential source's own
+  words or copied from a document few people had.
+
+A named person the source works with or dealt with, and a date or time only a few people would
+know, can narrow down the source: flag them.
 
 Most stories hold only a few such details, and most categories will have none. Do not look for
 one in each category. A story with no confidential source has nothing to flag, and then

@@ -6,6 +6,8 @@ design/decisions.md, and this module is where they are code:
 - a concern is found when any place of any passage of a kept finding
   overlaps any of its spans by a character or more; the category need not
   match, and how often it does is counted beside recall;
+- a passage at more than `MAX_SCORED_PLACES` places is left out of all of
+  this, as "two scoring rules tightened" says, so common words find nothing;
 - a wrong flag is a kept finding that overlaps no concern, or that touches a
   decoy; a finding that touches both finds the concern and is a wrong flag;
   each finding counts once;
@@ -20,12 +22,12 @@ Only kept findings count. The model's reply and its model errors never do.
 
 import statistics
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Final
 
-from exposure_check.core.draft import ModelErrorReason, NearMiss
+from exposure_check.core.draft import CategoryKey, ModelErrorReason, NearMiss
 from exposure_check.core.draft_read import (
     DraftRead,
     DraftRefused,
@@ -40,6 +42,10 @@ MIN_RECALL: Final = Fraction(70, 100)
 MAX_WRONG_FLAGS_PER_1000_WORDS: Final = Fraction(1)
 # "Under" a minute: exactly 60 fails.
 MAX_SECONDS_PER_1000_WORDS: Final = 60.0
+# A passage of a kept finding at more places than this is left out of scoring:
+# it finds no concern and touches no decoy. Common words such as "the" would
+# otherwise find nearly every concern. See "two scoring rules tightened".
+MAX_SCORED_PLACES: Final = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +71,8 @@ class DraftScore:
     near_misses: Counter[NearMiss]
     missed: tuple[Concern, ...]
     wrong: tuple[ReadFinding, ...]
+    concerns_by_category: Counter[CategoryKey]
+    found_by_category: Counter[CategoryKey]
 
 
 def score_draft(
@@ -89,6 +97,8 @@ def score_draft(
             near_misses=Counter(),
             missed=answer.concerns,
             wrong=(),
+            concerns_by_category=_by_category(answer.concerns),
+            found_by_category=Counter(),
         )
     checked = not read.not_checked
     # By index, so two concerns written alike in one file still count as two.
@@ -123,11 +133,23 @@ def score_draft(
         near_misses=Counter(e.near_miss for e in read.model_errors if e.near_miss is not None),
         missed=tuple(c for index, c in enumerate(answer.concerns) if index not in found),
         wrong=wrong,
+        concerns_by_category=_by_category(answer.concerns),
+        found_by_category=_by_category(answer.concerns[index] for index in found),
     )
 
 
+def _by_category(concerns: Iterable[Concern]) -> Counter[CategoryKey]:
+    return Counter(concern.category.key for concern in concerns)
+
+
 def _places(finding: ReadFinding) -> list[tuple[int, int]]:
-    return [(p.start, p.end) for passage in finding.passages for p in passage.places]
+    """The places that count for scoring: those of passages at no more than 3 places."""
+    return [
+        (place.start, place.end)
+        for passage in finding.passages
+        if len(passage.places) <= MAX_SCORED_PLACES
+        for place in passage.places
+    ]
 
 
 def _touches(finding: ReadFinding, concern: Concern) -> bool:
@@ -210,6 +232,12 @@ class RunScore:
 
     def near_misses(self) -> Counter[NearMiss]:
         return sum((d.near_misses for d in self.drafts), Counter[NearMiss]())
+
+    def concerns_by_category(self) -> Counter[CategoryKey]:
+        return sum((d.concerns_by_category for d in self.drafts), Counter[CategoryKey]())
+
+    def found_by_category(self) -> Counter[CategoryKey]:
+        return sum((d.found_by_category for d in self.drafts), Counter[CategoryKey]())
 
 
 @dataclass(frozen=True, slots=True)

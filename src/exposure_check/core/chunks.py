@@ -32,7 +32,7 @@ NUM_CTX: Final = 8192
 # as not checked.
 REPLY_TOKENS: Final = 2048
 # The prompt around the draft: instructions, the six categories and the tags.
-# About 820 tokens today with qwen3:4b (3,400 characters); 1,024 leaves room.
+# About 850 tokens today with qwen3:4b (3,500 characters); 1,024 leaves room.
 PROMPT_TOKENS: Final = 1024
 # English runs at about 4 characters a token, but names, numbers and other
 # languages run lower. 2 keeps a chunk inside its budget for nearly any text

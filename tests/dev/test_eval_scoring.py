@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from exposure_check.core.draft import (
+    CategoryKey,
     FoundPassage,
     ModelErrorReason,
     NearMiss,
@@ -105,13 +106,87 @@ def test_a_chunk_not_checked_misses_every_concern_and_leaves_its_words_out() -> 
     assert score.not_checked == Counter({NotCheckedReason.CUT_SHORT: 1})
 
 
+def test_a_concern_found_only_by_a_later_finding_counts() -> None:
+    score = _score(
+        _read(_finding((0, 4)), _finding((40, 44)), _finding((25, 29), category="timing"))
+    )
+
+    assert (score.found, score.category_matched, score.wrong_flags) == (1, 1, 2)
+    assert score.missed == (TEAM,)
+    assert score.found_by_category == Counter({CategoryKey.TIMING: 1})
+
+
 def test_a_refused_draft_misses_every_concern_and_still_counts_its_time() -> None:
     score = _score(DraftRefused(reason=RefusalReason.MODEL_NOT_FOUND))
 
+    assert (score.concerns, score.missed) == (2, (TEAM, DATE))
+    assert score.concerns_by_category == Counter(
+        {CategoryKey.SMALL_GROUP: 1, CategoryKey.TIMING: 1}
+    )
     assert (score.found, score.wrong_flags, score.counted_words) == (0, 0, 0)
     assert score.refusal is RefusalReason.MODEL_NOT_FOUND
     assert score.seconds == 2.0
     assert not score.checked
+
+
+def _passage(*places: tuple[int, int]) -> FoundPassage:
+    """A passage the core found at each of `places`, as a common word would be."""
+    start, end = places[0]
+    return FoundPassage(
+        text=TEXT[start:end], places=tuple(Place(start=s, end=e, line=1) for s, e in places)
+    )
+
+
+def _finding_of(*passages: FoundPassage, category: str = "small_group") -> ReadFinding:
+    return ReadFinding(
+        category=category_for(category), passages=passages, sources=(Source(chunk=0, proposal=0),)
+    )
+
+
+# Four places, one on each of: nothing, the team, the date and the decoy.
+COMMON = ((0, 4), (5, 9), (25, 29), (45, 49))
+
+
+@pytest.mark.parametrize(
+    ("finding", "found", "wrong_flags"),
+    [
+        pytest.param(_finding_of(_passage(*COMMON[:3])), 2, 0, id="exactly 3 places count"),
+        pytest.param(_finding_of(_passage(*COMMON)), 0, 1, id="4 places do not"),
+        pytest.param(
+            _finding_of(_passage(*COMMON), _passage((35, 39))),
+            1,
+            0,
+            id="a common passage beside a precise one scores on the precise one",
+        ),
+        pytest.param(
+            _finding_of(_passage((0, 4), (15, 19), (40, 44), (45, 49)), _passage((5, 9))),
+            1,
+            0,
+            id="a common passage does not touch a decoy",
+        ),
+        pytest.param(
+            _finding_of(*[_passage(*COMMON)] * 5),
+            0,
+            1,
+            id="five common words find nothing",
+        ),
+    ],
+)
+def test_a_passage_at_more_than_3_places_is_left_out_of_scoring(
+    finding: ReadFinding, found: int, wrong_flags: int
+) -> None:
+    score = _score(_read(finding))
+
+    assert (score.found, score.wrong_flags) == (found, wrong_flags)
+
+
+def test_a_common_passage_does_not_match_a_category() -> None:
+    # The common passage sits on the team in its own category; the date is found by the other.
+    finding = _finding_of(_passage(*COMMON), _passage((35, 39)), category="small_group")
+
+    score = _score(_read(finding))
+
+    assert (score.found, score.category_matched) == (1, 0)
 
 
 def test_model_errors_and_lost_passages_are_counted_by_kind() -> None:
@@ -150,6 +225,8 @@ FULL = DraftScore(
     near_misses=Counter(),
     missed=(),
     wrong=(),
+    concerns_by_category=Counter(),
+    found_by_category=Counter(),
 )
 
 

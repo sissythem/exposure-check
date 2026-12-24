@@ -9,9 +9,10 @@ organisation and device in them is made up.
 
 - `drafts/development/` (drafts 01 to 20) is for working on the prompt and the settings. Read it,
   run models on it, change things and run them again.
-- `drafts/held-back/` (drafts 21 to 40) is for choosing a model. It is kept out of the work on the
-  prompt, so its results show how the reader does on drafts nobody tuned it for. Do not read it or
-  run it while changing the prompt.
+- `drafts/held-back/` (drafts 21 to 40) is only for the final measurement that chooses a model.
+  It is never used for tuning: nobody working on the prompt or the settings reads it, runs it or
+  looks at its results. That keeps its results a measure of how the reader does on drafts nobody
+  tuned it for.
 
 Both sets cover the same things in about the same proportions:
 
@@ -38,17 +39,19 @@ Each model reads every draft three times: run 1 at the settings the tool ships (
 seed 0), runs 2 and 3 at temperature 0.3 with seeds 1 and 2. A run of the 20 development drafts
 takes several minutes per model on a graphics card, so start it in the background.
 
-For each run it prints recall, how often the category matched, wrong flags per 1,000 words and
-seconds per 1,000 words; then the worst and the mean over the runs, and each gate's pass or fail
-on the worst run. It also lists, at 0 too, every reason a draft was refused, a chunk was not
-checked or a proposal was not kept, and counts the proposals lost to a passage not in the draft by
-the one change that would have kept them (case, quotes, dashes, or other). `--details` adds, per
-draft, the concerns missed and the draft's own text of each wrong flag. The first lines give the
-SHA-256 of the prompt file and the settings, so results from two versions of the prompt are never
-mixed up.
+For each run it prints recall, recall by expected category, how often the category matched, wrong
+flags per 1,000 words and seconds per 1,000 words; then the worst and the mean over the runs, and
+each gate's pass or fail on the worst run. It also lists, at 0 too, every reason a draft was
+refused, a chunk was not checked or a proposal was not kept, and counts the proposals lost to a
+passage not in the draft by the one change that would have kept them (case, quotes, dashes, or
+other). `--details` adds, per draft, the concerns missed and the draft's own text of each wrong
+flag. The first lines give the SHA-256 of the prompt file and the settings, so results from two
+versions of the prompt are never mixed up.
 
 The rules for scoring and the gates are in `design/decisions.md` ("the gates for the default
-model"). The command writes no file: results go to standard output and progress lines to standard
+model" and "two scoring rules tightened"). One of them matters when writing spans: a passage the
+model quotes that appears at more than 3 places in the draft is left out of scoring, so it finds no
+concern and touches no decoy. A detail repeated more than 3 times in a draft cannot be found. The command writes no file: results go to standard output and progress lines to standard
 error. It exits 0 when every model passes every gate, 1 when any gate fails, and 2 when the folder
 cannot be used: a draft without an answer file or the other way round, a file that is not UTF-8,
 or an answer file that breaks the format below. That message names the file and the place in it,
@@ -84,6 +87,11 @@ Each draft `NN-slug.md` has an answer file `NN-slug.json` beside it:
   written as `\n`. `occurrence` (counted from 1, default 1) picks which appearance is meant when
   the text appears more than once.
 - `decoys` are spans a model should not flag. A decoy never overlaps a concern.
+- The source's own quoted sentences are marked by one rule in every file. A quote that carries a
+  detail in one of the six categories, or wording that could be matched to one person, is a
+  concern of its own. The rest of a sentence already marked, or the same detail said again, is
+  another span of that concern. A quote that anyone affected could have said stays unmarked, and
+  flagging it counts as a wrong flag.
 - A draft with decoys only has an empty `concerns` list.
 
 ## Adding a draft

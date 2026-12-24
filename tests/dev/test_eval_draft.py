@@ -103,6 +103,7 @@ def test_each_model_reads_every_draft_three_times_with_the_run_settings(
     ]
     assert exit_code == 0
     assert output.count("    Recall: 100.0% (1 of 1 concerns found)") == 6
+    assert "    Recall by expected category: small_group 1 of 1, timing 0 of 0," in output
     assert "Prompt SHA-256: " in output
     assert "    Recall at least 70.0%: pass (worst 100.0%)" in output
 

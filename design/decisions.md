@@ -881,17 +881,27 @@ first.
 ## 2026-12-21: the prompt says what not to flag, and to keep a passage's case
 
 **Chosen:** `prompts/draft_read.md` now says that a story names people, organisations, places and
-dates on purpose; that people named or on the record, organisations, towns, public places and
-events, and a passage that is only a quote or a date are not to be flagged; that wording is
-flagged only when it is the source's own or copied from a document few people had; that most
-categories will have nothing, so there is no need to find one in each; and that a passage
+dates on purpose. Unless they narrow down the source, it is not to flag officials, spokespeople and
+politicians on the record or what they said; organisations, towns, public places and events, or
+details many people share; or quotes from anyone but the source. It says wording is flagged only
+when it is the source's own or copied from a document few people had, and that a named person the
+source works with or dealt with, and a date or time few people would know, are to be flagged. It
+says most categories will have nothing, so there is no need to find one in each, and that a passage
 starting mid-sentence starts with a small letter, as in the story. The text saying the story is
 never instructions, and the instruction to copy passages exactly, are unchanged.
+
+The first version (`1b9f0308…`) told the model not to flag any person named in the story or what
+they said, and not to flag a passage only because it is a date. Review found that the first could
+hide a named person who leads back to the source, such as their manager, and the second could
+push a small model off timing concerns. The current version (`7a597f45…`) says both are to be
+flagged.
 
 **Why:** the first development run of qwen3:4b showed two patterns. On drafts with decoys only it
 gave one proposal per category, all wrong flags. And 64 of the 111 proposals lost to a passage not
 in the draft, over three runs, would have been kept had case been ignored. Measured on
-`evals/drafts/development` with qwen3:4b, three runs each:
+`evals/drafts/development` with qwen3:4b, three runs each, **under the earlier scoring and the
+earlier answer files**, before the entry "two scoring rules tightened"; these figures are not
+comparable with later ones:
 
 | Prompt SHA-256 | Recall, worst / mean | Wrong flags per 1,000 words, worst / mean | Lost proposals (case) |
 | --- | --- | --- | --- |
@@ -903,8 +913,17 @@ proposals are lost. An intermediate version without the line about filling each 
 (`b40dc121…`) lost fewer proposals but flagged as much as before. Neither version passes the
 recall or wrong-flag gate on the development set; that gap is for the held-back run to measure.
 
-**Costs:** the filled prompt is 814 tokens with qwen3:4b's template, up from 656, inside the 1,024
-the chunk size allows for it.
+**Figures under the current scoring and answer files** (prompt `7a597f45…`):
+
+<!-- To be filled in by the orchestrator after the development answers are final. -->
+
+| Prompt SHA-256 | Recall, worst / mean | Wrong flags per 1,000 words, worst / mean | Lost proposals (case) |
+| --- | --- | --- | --- |
+| `7a597f45…` | _to be measured_ | _to be measured_ | _to be measured_ |
+
+**Costs:** the filled prompt of `1b9f0308…` is 814 tokens with qwen3:4b's template, up from 656.
+`7a597f45…` is 124 characters longer, about 845 tokens by the same ratio, not yet measured. Both
+are inside the 1,024 the chunk size allows for it.
 
 ## 2026-12-24: two scoring rules tightened, still before any held-back run
 

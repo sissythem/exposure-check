@@ -55,6 +55,15 @@ def test_spans_are_placed_in_the_draft_by_occurrence() -> None:
     assert answer.decoys[0].start == DRAFT.index(MAYOR)
 
 
+def test_an_occurrence_counts_overlapping_appearances() -> None:
+    draft = "They laughed: ha ha ha."
+    answer = _file([_concern(_span("ha ha", occurrence=2), category="distinctive_wording")], [])
+
+    (concern,) = parse_answer(draft, json.dumps(answer)).concerns
+
+    assert concern.spans[0].start == draft.index("ha ha") + 3
+
+
 def test_a_span_across_a_line_end_is_written_with_the_line_end() -> None:
     answer = _file([_concern(_span("unit.\nIt was sent"), category="access")])
 
