@@ -150,7 +150,7 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | 2. Draft proposals in core    | done      | #3 |
 | 3. Ollama adapter             | done      | #4 |
 | 3b. Whitespace in passages    | done      | #5 |
-| 4. Draft evals                | planned   |    |
+| 4. Draft evals                | in review | #6 |
 | 4b. The default model         | planned   |    |
 | 5. Report and command line    | planned   |    |
 | 6. Worker processes           | planned   |    |
