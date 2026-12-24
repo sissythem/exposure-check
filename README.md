@@ -2,8 +2,10 @@
 
 **Check what your files and your draft give away about a source, before you publish.**
 
-Status: early build. The command exists and prints its help; it checks nothing yet. Do not rely
-on it.
+Status: early build. The command reads a draft with a local model you name, and reports details
+that could narrow down a source. No model has passed our tests for a default yet: the best one
+missed about a third of the details. No file is checked yet: each one is listed as not checked. Do
+not rely on it.
 
 exposure-check will be a command-line tool that reads the photos, scans, PDFs and Office files
 going out with a story, and the draft of the story, and lists what could help someone identify a
@@ -24,7 +26,41 @@ You need [uv](https://docs.astral.sh/uv/) 0.14. It installs Python 3.14 if you d
 ```sh
 git clone https://github.com/sissythem/exposure-check.git
 cd exposure-check
-uv run --locked exposure-check --help
+uv run --locked exposure-check --draft examples/draft.md --no-draft-read
+```
+
+This needs no model. It shows the report's form, with the draft listed as not checked. To have the
+draft read, start [Ollama](https://ollama.com), pull a model and name it. This one is only an
+example, and what it finds is no guarantee:
+
+```sh
+ollama pull qwen3:4b
+uv run --locked exposure-check --draft examples/draft.md --model qwen3:4b
+```
+
+Name the files going out with the story too, such as `photo.jpg memo.pdf`, and give a scan of a
+printed page as `--scan FILE`. `--json` prints the
+same report as JSON. The report goes to standard output only, and it holds passages of your draft,
+so take care where you redirect it.
+
+| Exit code | Meaning                                                             |
+| --------- | ------------------------------------------------------------------- |
+| 0         | Everything was checked and nothing was found; this is no clearance  |
+| 1         | Something was found                                                 |
+| 2         | Something was not checked, the options were wrong or the run failed |
+| 3         | Something was found and something was not checked                    |
+| 130       | You stopped the run with Ctrl-C                                     |
+
+### Keep the draft on your machine
+
+exposure-check sends the draft only to Ollama on 127.0.0.1, and refuses a model that Ollama says
+runs elsewhere. It cannot see what Ollama does next. Before you use it on a real draft, turn off
+Ollama's cloud features: put this in `~/.ollama/server.json` and restart Ollama.
+
+```json
+{
+  "disable_ollama_cloud": true
+}
 ```
 
 [`examples/`](examples/README.md) has a command for each part as it is built.
@@ -34,8 +70,9 @@ uv run --locked exposure-check --help
 | Path                           | What is there                                                |
 | ------------------------------ | ------------------------------------------------------------ |
 | `src/exposure_check/cli.py`    | The `exposure-check` command                                 |
+| `src/exposure_check/render.py` | The report as text and as JSON                               |
 | `src/exposure_check/core/`     | Decisions over plain data, with no I/O                       |
-| `src/exposure_check/adapters/` | Code that reads files and talks to the model (Ollama so far) |
+| `src/exposure_check/adapters/` | Code that opens files and talks to the model in Ollama       |
 | `src/exposure_check/prompts/`  | The prompt for the draft read, shipped with the package      |
 | `tests/`                       | pytest tests, with the dev command's tests in `tests/dev/`   |
 | `tools/dev/`                   | The `dev` command for working on the project; not shipped    |

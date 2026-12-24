@@ -1,0 +1,165 @@
+"""Plain English for every reason in the report, shared with the `dev` command.
+
+Each lookup is an exhaustive match, so a new reason with no wording fails the
+type check. Every text is a sentence that follows "Not checked:" or a similar
+label, and none holds a value from a file, the draft or the model.
+"""
+
+from typing import Final, assert_never
+
+from exposure_check.core.draft import MAX_PROPOSALS, ModelErrorReason
+from exposure_check.core.draft_read import NotCheckedReason, RefusalReason
+from exposure_check.core.file_type import FileType
+from exposure_check.core.report import (
+    DraftGap,
+    DraftNotCheckedReason,
+    FileGap,
+    FileNotCheckedReason,
+    OpenFailure,
+)
+
+NOT_A_CLEARANCE: Final = (
+    "A run with no findings is not a clearance:"
+    " these files and this text may still expose a source."
+)
+DRAFT_READ_IS_ADVISORY: Final = (
+    "The draft read is advisory: the model misses some details and flags others wrongly."
+)
+
+
+def file_type_name(file_type: FileType) -> str:
+    match file_type:
+        case FileType.JPEG:
+            name = "JPEG image"
+        case FileType.PNG:
+            name = "PNG image"
+        case FileType.TIFF:
+            name = "TIFF image"
+        case FileType.WEBP:
+            name = "WebP image"
+        case FileType.PDF:
+            name = "PDF"
+        case FileType.ZIP:
+            name = "ZIP-based file, as Office files are"
+        case _:
+            assert_never(file_type)
+    return name
+
+
+def file_not_checked_text(reason: FileNotCheckedReason) -> str:
+    match reason:
+        case OpenFailure():
+            return _open_failure_text(reason)
+        case FileGap.UNKNOWN_TYPE:
+            return "the start of the file does not match any type this tool knows."
+        case FileGap.TYPE_NOT_SUPPORTED:
+            return "this version cannot check files of this type yet."
+        case FileGap.PRINTER_DOTS:
+            return "this version cannot look for printer tracking dots yet."
+        case _:
+            assert_never(reason)
+
+
+def draft_not_checked_text(reason: DraftNotCheckedReason) -> str:
+    match reason:
+        case OpenFailure():
+            return _open_failure_text(reason)
+        case RefusalReason():
+            return refusal_text(reason)
+        case DraftGap.NO_MODEL:
+            return "no model was named to read it. Name one from your Ollama with --model."
+        case DraftGap.READ_TURNED_OFF:
+            return "the draft read was turned off with --no-draft-read."
+        case DraftGap.NOT_UTF8:
+            return "it is not UTF-8 text. Save it as plain text in UTF-8."
+        case DraftGap.NOT_PLAIN_TEXT:
+            return (
+                "it is not plain text: it starts like an image, a PDF or an Office file."
+                " Save its text as plain text in UTF-8."
+            )
+        case _:
+            assert_never(reason)
+
+
+def _open_failure_text(reason: OpenFailure) -> str:
+    match reason:
+        case OpenFailure.MISSING:
+            text = "there is no file at this path."
+        case OpenFailure.LINK:
+            text = "it is a link, which is not followed. Give the path of the file itself."
+        case OpenFailure.FOLDER:
+            text = "it is a folder. Give the files in it one by one."
+        case OpenFailure.NOT_REGULAR:
+            text = "it is a pipe, a device or a socket, not an ordinary file."
+        case OpenFailure.REPLACED:
+            text = "the file was replaced by another while it was being opened."
+        case OpenFailure.UNREADABLE:
+            text = "the file could not be read. Check its permissions."
+        case _:
+            assert_never(reason)
+    return text
+
+
+def model_error_text(reason: ModelErrorReason) -> str:
+    match reason:
+        case ModelErrorReason.UNKNOWN_CATEGORY:
+            return "its category is not one of ours."
+        case ModelErrorReason.NO_PASSAGES:
+            return "it quotes no passage."
+        case ModelErrorReason.TOO_MANY_PASSAGES:
+            return "it quotes more passages than the cap allows."
+        case ModelErrorReason.EMPTY_PASSAGE:
+            return "a passage is empty."
+        case ModelErrorReason.PASSAGE_TOO_LONG:
+            return "a passage is longer than the cap allows."
+        case ModelErrorReason.PASSAGE_NOT_IN_DRAFT:
+            return "a passage does not appear in the draft, even allowing for spacing."
+        case _:
+            assert_never(reason)
+
+
+def part_not_checked_text(reason: NotCheckedReason) -> str:
+    # One return, so the table of seven reasons stays one exhaustive match.
+    match reason:
+        case NotCheckedReason.REQUEST_FAILED:
+            text = "the request to the model server failed."
+        case NotCheckedReason.TIMED_OUT:
+            text = "the model server did not answer in time."
+        case NotCheckedReason.REDIRECTED:
+            text = "the model server answered with a redirect, which is not followed."
+        case NotCheckedReason.REPLY_TOO_LARGE:
+            text = "the reply was larger than the cap allows."
+        case NotCheckedReason.MALFORMED_REPLY:
+            text = "the reply did not have the expected shape."
+        case NotCheckedReason.CUT_SHORT:
+            text = "the reply was cut short at its length limit."
+        case NotCheckedReason.OVER_PROPOSAL_CAP:
+            text = (
+                f"the reply had more than {MAX_PROPOSALS} proposals;"
+                " those within the cap were still checked."
+            )
+        case _:
+            assert_never(reason)
+    return text
+
+
+def refusal_text(reason: RefusalReason) -> str:
+    # One return, so the table stays one exhaustive match.
+    match reason:
+        case RefusalReason.DRAFT_EMPTY:
+            text = "the draft is empty, so nothing was sent."
+        case RefusalReason.MODEL_IS_CLOUD:
+            text = "the model's name marks it as a cloud model, so the draft was not sent."
+        case RefusalReason.HOST_NOT_LOOPBACK:
+            text = "the model server must be at a literal loopback address, such as 127.0.0.1."
+        case RefusalReason.SERVER_UNREACHABLE:
+            text = "could not reach the model server. Is Ollama running?"
+        case RefusalReason.MODEL_NOT_FOUND:
+            text = "the model server does not have this model. Pull it with `ollama pull`."
+        case RefusalReason.MODEL_IS_REMOTE:
+            text = "the model server runs this model somewhere else, so the draft was not sent."
+        case RefusalReason.SERVER_REPLY_UNUSABLE:
+            text = "the model server's answer about the model could not be used."
+        case _:
+            assert_never(reason)
+    return text

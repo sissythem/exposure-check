@@ -993,3 +993,121 @@ the example is tried with. Finding a default is now piece 4b of the plan, and un
 command asks for `--model` whenever it reads a draft. The held-back results have been seen, so a
 later choice made with them in mind needs new held-back drafts, and any change of gate must be
 written down before those are run.
+
+## 2026-12-24: what a run may be given
+
+**Chosen:**
+
+- _A draft alone is a run._ `FILE...` may be empty when `--draft` or `--scan` is given. With none
+  of the three, the command prints its help and exits 2.
+- _A draft with no model named is not checked._ Without `--model` or `--no-draft-read`, the report
+  lists the draft as not checked and says to name a model with `--model`. The other files are
+  still reported. A blank name counts as none.
+- _`--no-draft-read` wins over `--model`_, and needs no draft.
+- _`--model` without `--draft` is a usage error:_ nothing is checked and the exit code is 2. The
+  likely cause is a forgotten `--draft`, and a report without the draft could be taken for a full
+  one.
+
+**Why:** a journalist may publish text with no files. A missing model is already one of the
+reasons for exit flag 2 (see "one command, with exit codes as two flags"), and stopping the run
+for it would hide what the other files show.
+
+**Alternatives:** a usage error for a missing `--model` (harder to overlook, but one missing
+option hides every file's results).
+
+## 2026-12-24: model errors set no exit flag
+
+**Chosen:** a proposal that fails the core's checks is counted in the report, by reason, and
+leaves the exit code alone. The report shows no chunk or proposal number and no near miss. `dev
+try-draft` still lists each one with its numbers.
+
+**Why:** the chunk was sent, read and answered, so it was checked; the model's answer was partly
+wrong. qwen3:4b loses about one proposal a draft, so a flag would fire on many runs, and a second
+run at temperature 0 gives the same answer. Flag 2 would then stop meaning that something went
+unread. The numbers point at nothing a journalist can see.
+
+**Costs:** a script that reads only the exit code does not learn of a lost proposal, and about
+half of those lost in the evals differ from the draft only in case, so some are real concerns.
+Piece 4b looks at that.
+
+**Still flag 2:** a reply over the proposal cap, because the proposals past the cap were not
+checked.
+
+## 2026-12-24: ten places are shown for each passage
+
+**Chosen:** the report shows the first 10 places of each passage and the total, and says how many
+it left out. The cut is made in `core/report.py`, so text and JSON show the same places.
+`core/draft.py` still finds every place.
+
+**Why:** a journalist who changes one copy must know about the others, and the total and the
+passage itself are enough to search the draft for the rest. Without a bound, a passage such as
+"the" fills the screen and hides the other findings.
+
+**Alternatives:** 3, as the eval scoring uses (it would often cut a team or a name mentioned
+through the story); no bound in JSON (the two forms would then say different things).
+
+## 2026-12-24: a run that breaks exits 2, never 1
+
+**Chosen:** the command turns every way of stopping early into an exit code without flag 1:
+
+- an unexpected exception exits 2 and prints one fixed sentence with the exception's type, and no
+  message, traceback or value;
+- a report that cannot be written, for example because `| head` closed the pipe, exits 2;
+- Ctrl-C exits 130, the shell's usual code, which has flag 2 set and flag 1 clear.
+
+**Why:** left alone, Python exits 1 for an uncaught exception and typer exits 1 for a closed pipe,
+and 1 means "found". Python's traceback also quotes the exception's message, which may hold a line
+of the draft.
+
+**Not covered:** a failure while Python is still importing the package, such as a broken install,
+still exits 1 with a traceback. No input has been read by then, so it holds no value.
+
+## 2026-12-24: file types are told by a file's first bytes
+
+**Chosen:** `core/file_type.py` names the type from the signature at the very start of the file:
+JPEG, PNG, TIFF, WebP, PDF, or a ZIP-based file, which Office files are. Anything else is unknown.
+The name of the file is never used. An adapter opens the file and gives the core those bytes only.
+
+**Why:** an extension is whatever someone typed. The start of a file is a fixed, small read, so
+nothing of a hostile file is parsed before worker processes exist (piece 6). Telling Word, Excel
+and PowerPoint apart means reading the ZIP's contents, which waits for the reader with limits in
+piece 8.
+
+**A signature must be the first byte:** some readers accept a PDF with other bytes before its
+header. Here such a file is unknown, so it is not checked, which is the safe way to be wrong.
+
+**Until an inspector exists for a type,** a file of that type is reported as not checked, like an
+unknown one, with a reason that says which of the two it is. A `--scan` file is also listed as not
+checked for printer dots. A path given twice is reported once.
+
+## 2026-12-24: how a file is opened
+
+**Chosen:** links, folders, pipes, devices and sockets are refused as not checked, for the draft
+as for any file. The path is looked at without following a link, opened for reading without
+blocking, and the open file is checked again to be the same regular file, so one swapped in
+between is refused too. A file that is missing or cannot be read is not checked, and the run goes
+on.
+
+**Why:** a pipe can block for ever and a device can be read for ever. A link can point at a file
+other than the one about to be published.
+
+**The draft** must be UTF-8 text, with or without a byte order mark. Its line endings are turned
+into `\n`. A draft that starts like one of the types above is refused as not plain text: a PDF can
+be valid UTF-8, and the model would be reading its source.
+
+## 2026-12-24: the report's shape and wording
+
+**Chosen:**
+
+- The report ends every time by saying that a run with no findings is not a clearance. When a
+  draft is given it also says that the draft read is advisory. JSON carries both sentences.
+- `schema_version` is 1. It goes up when a field is removed, renamed or changes meaning, not when
+  one is added.
+- The wording for each reason lives in `core/wording.py`, and the `dev` command uses it too. Each
+  lookup is an exhaustive match, so a new reason without wording fails the type check.
+- Text from a file, and file names, are printed with control and other invisible characters
+  escaped. JSON is printed as ASCII.
+
+**Why the escaping:** a draft may quote a hostile document, and a file name may come from one. An
+escape sequence printed as it is could hide a finding by moving the cursor over it, and a
+character that reverses the direction of text could make a name read as another.

@@ -158,13 +158,13 @@ flowchart LR
   (code finds where, and shows the draft's own text), and the category must be in a
   fixed table. What code cannot check is whether the passage really narrows down a source; that
   stays the model's suggestion, so every draft finding has the same advisory level and is shown
-  with the category's own description, written by us, not the model's wording. A proposal that
-  fails a check is shown as a model error, never dropped quietly. Nothing the tool prints calls a
-  file or draft safe.
+  with the category's own description, written by us, not the model's wording. Proposals that
+  fail a check are counted in the report by reason, never dropped quietly. Nothing the tool
+  prints calls a file or draft safe.
 - **The report** lists findings by file, then anything that could not be checked and why. The
   exit code adds up: 1 when something was found, 2 when anything could not be checked, so 3 means
-  both and 0 means everything was checked and nothing found. A file the tool cannot read is never
-  reported as clean.
+  both and 0 means everything was checked and nothing found. A run
+  that breaks exits 2, never 1. A file the tool cannot read is never reported as clean.
 
 ## The local model
 
@@ -178,7 +178,7 @@ Ollama can also run cloud models, which send the prompt to ollama.com. exposure-
 against that in code: it refuses a server address that is not loopback and a model whose name
 marks it as a cloud model, and asks the server about the model (`/api/show`) and refuses one that
 reports a remote host. These checks read names and what the server says, so the server remains a
-trust assumption. The README will also tell
+trust assumption. The README also tells
 users how to turn Ollama's cloud features off.
 
 Which model is the default is decided by measurement, not taste: the first slice builds a small
@@ -221,12 +221,16 @@ before the run.
 
 ## Where we are
 
-The first slice is being built. The tooling is in place (piece 1): the checks, CI, and a command
-that prints its help. The core can check the model's proposals about a draft against the draft
-(piece 2, `core/draft.py`). The Ollama adapter (piece 3, `adapters/ollama.py`) splits a draft into
-chunks, sends each to a local model and combines what comes back, and `dev try-draft` shows it on
-an invented draft. `dev eval-draft` (piece 4) scores the draft read on the invented drafts in
-`evals/` against gates set before any held-back run. None of the four small models tried passes:
-the best finds 68% of the concerns and gives about five wrong flags per 1,000 words, so there is no
-default model yet. The command itself does not read a draft yet, and no file is checked. The
+The first slice is being built. The command reads a draft with the model named by `--model` and
+prints the report as text or JSON (piece 5, `core/report.py` and `render.py`). Behind it, the Ollama
+adapter (piece 3, `adapters/ollama.py`) splits the draft into chunks and sends each to the model,
+and the core checks what the model proposes against the draft (piece 2, `core/draft.py`).
+
+No file is checked yet. The command opens each one safely (`adapters/files.py`), names its type from
+its first bytes and lists it as not checked; the inspectors and worker processes come in later
+pieces.
+
+`dev eval-draft` (piece 4) scores the draft read on the invented drafts in `evals/` against gates
+set before any held-back run. None of the four small models tried passes: the best finds 68% of the
+concerns and gives about five wrong flags per 1,000 words, so there is no default model yet. The
 plan's Current state table shows each piece.

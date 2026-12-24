@@ -2,7 +2,8 @@
 
 exposure-check is a local command-line tool that checks the files and the draft a journalist is
 about to publish for details that could expose a source. It is being built piece by piece from the
-plan below; so far the command only prints its help.
+plan below; so far the command reads a draft with a local model, and lists every file as not
+checked.
 
 ## The check
 
@@ -40,12 +41,15 @@ the plan lands; until then, review holds them.
   through Python's `socket` module while tests are collected or run, from piece 1; adapter tests,
   from piece 3; a test of the C2PA settings, from piece 12; review of every dependency change)
 - **The process opens no file for writing and changes no input.** The report goes to standard
-  output; DEDA works in a temporary folder that is removed. (tests that a run creates no file and
-  leaves inputs byte-for-byte unchanged, from pieces 5 and 10; review)
+  output; DEDA works in a temporary folder that is removed.
+  (`test_a_run_creates_no_file_and_changes_no_input` in `tests/test_cli.py`; the same for a PDF that
+  is parsed, from piece 10; review)
 - **No values in logs or error messages.** Logs and errors name the file and the check, never a
-  value found, a line of the draft or a library's message, which may quote file content. (review)
+  value found, a line of the draft or a library's message, which may quote file content.
+  (`test_an_unexpected_error_exits_2_and_prints_only_its_type` in `tests/test_cli.py`; review)
 - **A file that could not be checked is never reported as clean.** It is listed as not checked,
-  and the exit code carries flag 2. (tests, from piece 5)
+  and the exit code carries flag 2. (`tests/test_cli.py`, which goes through every
+  `RefusalReason` and `NotCheckedReason`; `tests/adapters/test_files.py` for files that do not open)
 - **The model proposes, code decides.** A proposal is kept only if every passage appears in the
   draft exactly, apart from runs of whitespace, and its category is in the core's table. Draft
   findings are shown with our category description and the draft's own text, never the model's

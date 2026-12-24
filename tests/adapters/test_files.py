@@ -1,0 +1,154 @@
+import os
+import signal
+from collections.abc import Callable, Generator
+from pathlib import Path
+
+import pytest
+
+from exposure_check.adapters.files import read_draft_text, read_head
+from exposure_check.core.report import DraftGap, OpenFailure
+
+type Read = Callable[[Path], str | bytes]
+
+READERS = pytest.mark.parametrize("read", [read_head, read_draft_text])
+
+
+@pytest.fixture
+def time_limit() -> Generator[None]:
+    """Interrupts the test after two seconds, so a call that blocks fails and does not hang."""
+
+    def stop(*_: object) -> None:
+        pytest.fail("The call blocked.")
+
+    before = signal.signal(signal.SIGALRM, stop)
+    signal.setitimer(signal.ITIMER_REAL, 2)
+    yield
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    signal.signal(signal.SIGALRM, before)
+
+
+@pytest.fixture
+def draft(tmp_path: Path) -> Path:
+    path = tmp_path / "draft.md"
+    path.write_text("The leak was logged at night.", encoding="utf-8")
+    return path
+
+
+@READERS
+def test_a_link_is_refused_even_when_it_points_at_a_readable_file(read: Read, draft: Path) -> None:
+    link = draft.with_name("link.md")
+    link.symlink_to(draft)
+
+    assert read(link) is OpenFailure.LINK
+
+
+@READERS
+def test_a_folder_is_refused(read: Read, tmp_path: Path) -> None:
+    assert read(tmp_path) is OpenFailure.FOLDER
+
+
+@READERS
+@pytest.mark.usefixtures("time_limit")
+def test_a_pipe_is_refused_without_waiting_for_it(read: Read, tmp_path: Path) -> None:
+    pipe = tmp_path / "pipe"
+    os.mkfifo(pipe)
+
+    assert read(pipe) is OpenFailure.NOT_REGULAR
+
+
+@READERS
+def test_a_path_with_no_file_is_missing(read: Read, draft: Path) -> None:
+    assert read(draft.with_name("absent.md")) is OpenFailure.MISSING
+    assert read(draft / "page") is OpenFailure.MISSING
+
+
+@READERS
+def test_a_file_that_may_not_be_read_is_reported(
+    read: Read, draft: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Raised here because file permissions do not stop a test run by root.
+    def refuse(*_: object) -> int:
+        raise PermissionError
+
+    monkeypatch.setattr(os, "open", refuse)
+
+    assert read(draft) is OpenFailure.UNREADABLE
+
+
+def _swap_for_file(path: Path) -> None:
+    other = path.with_name("other.md")
+    other.write_text("Another file.", encoding="utf-8")
+    other.replace(path)
+
+
+def _swap_for_pipe(path: Path) -> None:
+    path.unlink()
+    os.mkfifo(path)
+
+
+def _swap_for_link(path: Path) -> None:
+    path.rename(path.with_name("moved.md"))
+    path.symlink_to(path.with_name("moved.md"))
+
+
+@READERS
+@pytest.mark.parametrize(
+    ("swap", "expected"),
+    [
+        pytest.param(_swap_for_file, OpenFailure.REPLACED, id="another file"),
+        pytest.param(_swap_for_pipe, OpenFailure.REPLACED, id="a pipe"),
+        pytest.param(_swap_for_link, OpenFailure.UNREADABLE, id="a link to the same file"),
+    ],
+)
+@pytest.mark.usefixtures("time_limit")
+def test_a_file_swapped_after_the_first_look_is_refused(
+    read: Read,
+    swap: Callable[[Path], None],
+    expected: OpenFailure,
+    draft: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_open = os.open
+
+    def swap_then_open(path: Path, flags: int) -> int:
+        swap(path)
+        return real_open(path, flags)
+
+    monkeypatch.setattr(os, "open", swap_then_open)
+
+    assert read(draft) is expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        pytest.param(b"One\r\n\r\nTwo\r\n", "One\n\nTwo\n", id="Windows line ends"),
+        pytest.param(b"One\r\rTwo", "One\n\nTwo", id="old Mac line ends"),
+        pytest.param(b"\xef\xbb\xbfOne", "One", id="byte order mark"),
+        pytest.param("Café Ω".encode(), "Café Ω", id="accents and Greek"),
+        pytest.param(b"", "", id="empty"),
+    ],
+)
+def test_a_draft_is_read_as_text_with_plain_line_ends(
+    raw: bytes, expected: str, draft: Path
+) -> None:
+    draft.write_bytes(raw)
+
+    assert read_draft_text(draft) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        pytest.param("Café".encode("latin-1"), DraftGap.NOT_UTF8, id="Latin-1"),
+        pytest.param("Leak".encode("utf-16"), DraftGap.NOT_UTF8, id="UTF-16"),
+        pytest.param(b"%PDF-1.7\nall ASCII", DraftGap.NOT_PLAIN_TEXT, id="a PDF of plain ASCII"),
+        pytest.param(b"PK\x03\x04\xff", DraftGap.NOT_PLAIN_TEXT, id="a Word file"),
+    ],
+)
+def test_a_draft_that_is_not_plain_text_is_refused(
+    raw: bytes, expected: DraftGap, draft: Path
+) -> None:
+    draft.write_bytes(raw)
+
+    assert read_draft_text(draft) is expected
