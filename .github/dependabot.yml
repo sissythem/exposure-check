@@ -2,6 +2,9 @@ version: 2
 updates:
   - package-ecosystem: uv
     directory: /
+    # Indirect dependencies too, so the lockfile does not fall behind.
+    allow:
+      - dependency-type: all
     schedule:
       interval: weekly
     # Wait a week after a release, so a compromised one is usually withdrawn
