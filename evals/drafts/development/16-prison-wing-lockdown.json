@@ -49,6 +49,17 @@
       "spans": [
         {
           "text": "\"With three of us, you can do meals and medication and that's it,\""
+        },
+        {
+          "text": "Exercise, showers, phone calls, education, all of that goes. They are behind the door\nall day."
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "I've worked in prisons for a long time,"
         }
       ]
     }

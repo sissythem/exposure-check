@@ -41,6 +41,17 @@
       "spans": [
         {
           "text": "\"They want a nice number at the top of the page,\""
+        },
+        {
+          "text": "Nobody reads past the top of the page."
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "told by a manager not to include the worst readings in the summary sent to the council each month"
         }
       ]
     }

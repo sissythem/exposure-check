@@ -89,7 +89,7 @@ Each draft `NN-slug.md` has an answer file `NN-slug.json` beside it:
 - `decoys` are spans a model should not flag. A decoy never overlaps a concern.
 - The source's own quoted sentences are marked by one rule in every file. A quote that carries a
   detail in one of the six categories, or wording that could be matched to one person, is a
-  concern of its own. The rest of a sentence already marked, or the same detail said again, is
+  concern of its own. The rest of a quote already marked, or the same detail said again, is
   another span of that concern. A quote that anyone affected could have said stays unmarked, and
   flagging it counts as a wrong flag.
 - A draft with decoys only has an empty `concerns` list.

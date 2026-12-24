@@ -945,7 +945,7 @@ sentences is either marked or left out for a reason that holds in every file:
 
 - a quote that carries a detail in one of the six categories, or wording that could be matched to
   one person, is a concern of its own, so it adds to the number of concerns to be found;
-- the rest of a sentence already marked, or the same detail said again, is another span of the
+- the rest of a quote already marked, or the same detail said again, is another span of the
   concern it belongs to;
 - a quote that anyone affected could have said stays unmarked, and flagging it is a wrong flag.
 
@@ -954,6 +954,12 @@ be right in one draft and wrong in the next. The files are corrected in both set
 who has not seen any model's findings. The review was prompted by wrong flags seen on two
 development drafts, so the development figures measured before this entry are not comparable with
 later ones, and the entry about the prompt gives new ones.
+
+**The correction makes recall easier, so both versions are scored.** The held-back set went from 91
+concerns with 107 spans to 95 concerns with 165 spans, and each extra span is one more way to find
+a concern. The gates are judged on the corrected answers. The same reads are also scored against
+the answers as first written, which are harsher on both recall and wrong flags. If a model passes
+on one version and fails on the other, no default is recorded and the owner decides.
 
 **After this**, the held-back answers and the scoring are fixed. An error found in either after a
 model has read the held-back drafts is reported beside the results, not corrected in them.

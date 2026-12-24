@@ -17,6 +17,9 @@
         },
         {
           "text": "taken on\ntheir phone on the morning they sprayed the first field"
+        },
+        {
+          "text": "I sprayed that field,"
         }
       ]
     },
@@ -44,6 +47,23 @@
       "spans": [
         {
           "text": "\"use it up before anyone asks\""
+        },
+        {
+          "text": "had been handed the\ndrums by a manager"
+        },
+        {
+          "text": "I said, this stuff is banned, you know that,"
+        },
+        {
+          "text": "He said,\nit's paid for, it's in the shed, it goes on the field."
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "had been told to write down the permitted\nproduct's name, and had done so"
         }
       ]
     }

@@ -17,6 +17,12 @@
         },
         {
           "text": "the only one of the six operators to have been moved this autumn"
+        },
+        {
+          "text": "after the manager told them it was\n\"above their pay grade\""
+        },
+        {
+          "text": "Since the start of November the worker has worked on the quayside rather than on the scanner."
         }
       ]
     },
@@ -25,6 +31,9 @@
       "spans": [
         {
           "text": "had asked the duty manager to see the\npaperwork for the three Kestrel Line containers"
+        },
+        {
+          "text": "If there was a good reason, he'd have shown me the piece of\npaper."
         }
       ]
     },
@@ -79,6 +88,25 @@
       "spans": [
         {
           "text": "had then gone to the port's whistleblowing line, which is run by an outside\nfirm, in late October"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "had written an entry about the Kestrel Line containers in it on the night of 7 October"
+        }
+      ]
+    },
+    {
+      "category": "access",
+      "spans": [
+        {
+          "text": "when they went back to the logbook a week later"
+        },
+        {
+          "text": "photographs of the logbook taken by the worker"
         }
       ]
     }

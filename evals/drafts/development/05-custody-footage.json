@@ -20,6 +20,9 @@
         },
         {
           "text": "they gave a statement to professional standards in the first week of September"
+        },
+        {
+          "text": "I went to professional standards."
         }
       ]
     },
@@ -52,6 +55,9 @@
       "spans": [
         {
           "text": "the small kitchen behind the charge desk where staff take their breaks"
+        },
+        {
+          "text": "were told by one colleague to \"leave it alone\" and not to put anything in writing"
         }
       ]
     },
@@ -76,6 +82,31 @@
       "spans": [
         {
           "text": "had been asked to check the system for an unrelated case"
+        },
+        {
+          "text": "The file was there for every other night that month. That one was just gone,"
+        }
+      ]
+    },
+    {
+      "category": "timing",
+      "spans": [
+        {
+          "text": "which they had passed on to the sergeant on duty"
+        },
+        {
+          "text": "I wrote it down. I told the sergeant."
+        },
+        {
+          "text": "I wrote it down, I told the sergeant,"
+        }
+      ]
+    },
+    {
+      "category": "personal_trait",
+      "spans": [
+        {
+          "text": "I have kids. I have a mortgage,"
         }
       ]
     }

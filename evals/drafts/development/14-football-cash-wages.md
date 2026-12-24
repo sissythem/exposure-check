@@ -2,7 +2,7 @@
 
 Kettlemarsh Rovers paid part of some players' wages in cash over two seasons, keeping the payments off the club's books to reduce its tax bill, according to a member of staff and records seen by the Kettlemarsh Herald.
 
-The club, which plays in the fourth tier of the Northern League, has struggled financially since it was relegated in 2023. Its accounts show losses of £1.8m over the past two years.
+The club, which plays in the fourth tier of the Brackenshire Counties League, has struggled financially since it was relegated in 2023. Its accounts show losses of £1.8m over the past two years.
 
 The member of staff, who asked not to be named, works in the club's kit room, which has three staff. They said they had seen envelopes of cash handed to players on several occasions, usually in the kit room after training.
 
