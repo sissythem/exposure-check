@@ -185,11 +185,22 @@ def _failure_for(exit_code: int) -> ReadFailure | None:
 def _stop(worker: subprocess.Popen[bytes]) -> None:
     if sys.platform == "win32":
         worker.kill()
-    else:
-        # The whole group, even when the worker has ended: a process it started
-        # may still run. No such group is the usual case; macOS answers "not
-        # permitted" for a group whose only member has ended.
-        with suppress(ProcessLookupError, PermissionError):
-            os.killpg(worker.pid, signal.SIGKILL)
+        with suppress(subprocess.TimeoutExpired):
+            worker.wait(_SECONDS_TO_END)
+        return
+    _kill_group(worker.pid)
     with suppress(subprocess.TimeoutExpired):
         worker.wait(_SECONDS_TO_END)
+    # On macOS a child that the worker was starting as its group was killed can
+    # miss the signal and keep running in the group. Once the worker has ended,
+    # the worker itself can start no more, so a second kill reaches such a
+    # child. The group's number cannot be reused while any process is in it.
+    _kill_group(worker.pid)
+
+
+def _kill_group(group: int) -> None:
+    # The whole group, even when the worker has ended: a process it started
+    # may still run. No such group is the usual case; macOS answers "not
+    # permitted" for a group whose only member has ended.
+    with suppress(ProcessLookupError, PermissionError):
+        os.killpg(group, signal.SIGKILL)
