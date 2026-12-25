@@ -1425,3 +1425,22 @@ for a link. The walk sees every segment, so it can tell without reading them.
 
 **The out-of-memory sentence** is now "reading it ran out of memory, so it was stopped." (approved by
 the owner). Windows has no 2 GiB limit, which the old one named.
+
+## 2026-12-25: CI passes when GitHub gives the macOS job no runner
+
+**Context:** three runs in one afternoon never got a macOS runner. GitHub cancelled each job after
+15 minutes without running a step, and `CI success` failed. Nothing in the repository could
+fix that.
+
+**Chosen:** `CI success` also passes when the only job that did not pass is the macOS check, and
+that job is cancelled with no runner and no steps, according to the jobs API (hence `actions: read`).
+The Linux check must have passed. The run then shows a "macOS not checked" warning, and the
+job can be re-run. A macOS job that fails or runs out of time has a runner and steps, so it
+still fails `CI success`.
+
+**Why not drop the macOS job:** it is the only check of the worker's limits and process handling on
+macOS, and it found a real bug there (a child that the worker was starting as its group was killed
+outlived the kill).
+
+**Cost:** a pull request can merge with no macOS check. The warning names that, and the next run on
+`main` usually gets a runner.

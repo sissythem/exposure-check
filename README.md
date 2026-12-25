@@ -146,7 +146,8 @@ uv run --locked dev lint-workflows
 This lints `.github/` with actionlint and zizmor. It needs Docker, for actionlint.
 
 CI runs both commands on every pull request and on `main`, and `dev check` on both Linux and macOS.
-The `CI success` job fails unless all of them pass. Dependabot proposes updates to the Python
+The `CI success` job fails unless all of them pass. The one exception is a macOS job that GitHub
+cancelled before it got a runner: it passes with a warning, and can be re-run. Dependabot proposes updates to the Python
 dependencies and the pinned actions weekly.
 
 ## Licence
