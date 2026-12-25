@@ -56,9 +56,36 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      # To tell a macOS check that never got a runner from one that failed.
+      actions: read
     steps:
-      # Fails if any needed job failed, was cancelled or was skipped.
+      # Fails if any needed job failed, was cancelled or was skipped, with one
+      # exception: GitHub sometimes has no macOS runner to give, and cancels the
+      # job before it starts. Such a job has no runner and no steps; one that
+      # failed or ran out of time has both. Linux must still have passed.
       - env:
           NEEDS: ${{ toJSON(needs) }}
-        run: echo "$NEEDS" | jq -e 'all(.[]; .result == "success")'
+          GH_TOKEN: ${{ github.token }}
+          JOBS_URL: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs?per_page=100
+        run: |
+          jobs=$(gh api "$JOBS_URL" --jq '.jobs')
+          echo "$NEEDS" | jq -e --argjson jobs "$jobs" '
+            def no_runner:
+              (.name | startswith("Check (macos"))
+              and .conclusion == "cancelled"
+              and (.runner_name // "") == ""
+              and (.steps | length) == 0;
+            [$jobs[] | select(.name | startswith("Check ("))] as $checks
+            | .workflows.result == "success"
+            and (
+              .check.result == "success"
+              or (
+                any($checks[]; .name == "Check (ubuntu-latest)" and .conclusion == "success")
+                and all($checks[]; .conclusion == "success" or no_runner)
+              )
+            )'
+          if jq -e 'any(.[]; (.name | startswith("Check (macos")) and .conclusion == "cancelled"
+              and (.runner_name // "") == "" and (.steps | length) == 0)' <<< "$jobs" > /dev/null; then
+            echo "::warning title=macOS not checked::The macOS check never got a runner. Re-run it if the change could behave differently on macOS."
+          fi

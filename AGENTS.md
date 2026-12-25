@@ -14,7 +14,8 @@ uv run --locked dev check
 Run it before every commit. It runs ruff (format and lint), pyright, a check of suppression
 comments, import-linter and pytest, and reports every failure in one run. If you change
 `.github/`, also run `uv run --locked dev lint-workflows` (actionlint and zizmor; needs Docker).
-CI runs both, and the `CI success` job fails if either fails. The `dev` command lives in
+CI runs both, and the `CI success` job fails if either fails, unless the only gap is a macOS job
+that GitHub cancelled before it got a runner: that passes with a warning. The `dev` command lives in
 `tools/dev/` and is not part of the shipped package. After pulling, run `uv sync --locked`, so
 packages the lockfile dropped leave your environment too.
 
