@@ -13,8 +13,9 @@ from typing import BinaryIO, Final
 from exposure_check.adapters.byte_reader import DiskError, mark_disk_errors
 from exposure_check.adapters.exit_codes import DISK_FAILED, OUT_OF_MEMORY
 from exposure_check.adapters.images import WALKS, inspect_image
+from exposure_check.adapters.office import inspect_zip
 from exposure_check.core.file_read import FileRead, encode_result
-from exposure_check.core.file_type import HEAD_LENGTH, detect_file_type
+from exposure_check.core.file_type import HEAD_LENGTH, FileType, detect_file_type
 from exposure_check.core.report import MAX_READ_MEMORY_BYTES, READ_TIMEOUT_SECONDS
 
 if sys.platform != "win32":
@@ -63,6 +64,9 @@ def inspect_file(file: BinaryIO) -> FileRead:
     file_type = detect_file_type(file.read(HEAD_LENGTH))
     if file_type is not None and file_type in WALKS:
         return FileRead(file_type, inspect_image(file, file_type))
+    if file_type is FileType.ZIP:
+        # Only what is in the ZIP tells which kind of file it is.
+        return inspect_zip(file)
     return FileRead(file_type)
 
 

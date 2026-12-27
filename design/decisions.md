@@ -1560,8 +1560,10 @@ blank author would otherwise go unmentioned.
 - _One part:_ 16 MiB unpacked. _All parts read:_ 64 MiB. Past either, what was read before is kept.
 - _What is unpacked:_ only the parts we read, in pieces and in memory, and never past the limit,
   whatever size the file states. A bomb in a picture or a sheet is never unpacked at all.
-- _XML:_ no document type, so no entities. A namespace address has at most 300 characters. It is read
-  as a stream, so its depth does not matter.
+- _The directory:_ 16 MiB, because names and extra fields can be long in fewer entries too.
+- _XML:_ no document type, so no entities. A namespace address has at most 300 characters. Elements go
+  at most 10,000 deep: one part of nested tags took 1.6 GB, close to the worker's limit, and real
+  parts are under twenty deep.
 
 **No limit on the ratio** of compression: the limit on bytes already bounds the work, and ordinary
 XML can shrink a hundred times.

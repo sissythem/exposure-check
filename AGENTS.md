@@ -2,8 +2,9 @@
 
 exposure-check is a local command-line tool that checks the files and the draft a journalist is
 about to publish for details that could expose a source. It is being built piece by piece from the
-plan below; so far the command reads the metadata of images, and a draft with a local model. It
-reads each file in a worker process, and lists a file of any other type as not checked.
+plan below; so far the command reads the metadata of images, the properties and comments of Office
+files, and a draft with a local model. It reads each file in a worker process, and lists a file of
+any other type as not checked.
 
 ## The check
 
@@ -53,7 +54,8 @@ the plan lands; until then, review holds them.
 - **A file that could not be checked is never reported as clean.** It is listed as not checked,
   and the exit code carries flag 2. (`tests/test_cli.py`, which goes through every
   `ReadFailure`, `ReadGap`, `RefusalReason` and `NotCheckedReason`; `tests/adapters/test_files.py`
-  for files that do not open; `tests/adapters/test_images.py`,
+  for files that do not open; `tests/adapters/test_zip.py`, `test_office_package.py` and
+  `test_office.py` there for Office files; `tests/adapters/test_images.py`,
   `test_hidden_data.py` and `test_image_limits.py` there for images that are damaged or only partly
   read)
 - **The model proposes, code decides.** A proposal is kept only if every passage appears in the

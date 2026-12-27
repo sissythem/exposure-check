@@ -11,7 +11,11 @@ from typing import Final
 
 
 class FileType(StrEnum):
-    """The types this tool recognises. Word, Excel and PowerPoint files are all `ZIP`."""
+    """The types this tool recognises.
+
+    A Word, Excel, PowerPoint or OpenDocument file starts as any ZIP does, so
+    its first bytes give `ZIP`, and the worker looks inside for the rest.
+    """
 
     JPEG = "jpeg"
     PNG = "png"
@@ -19,6 +23,12 @@ class FileType(StrEnum):
     WEBP = "webp"
     PDF = "pdf"
     ZIP = "zip"
+    WORD = "word"
+    EXCEL = "excel"
+    POWERPOINT = "powerpoint"
+    OPEN_DOCUMENT = "open_document"
+    # Older Office files, and newer ones with a password.
+    OLE = "ole"
 
 
 _SIGNATURES: Final[tuple[tuple[bytes, FileType], ...]] = (
@@ -31,6 +41,7 @@ _SIGNATURES: Final[tuple[tuple[bytes, FileType], ...]] = (
     (b"MM\x00+", FileType.TIFF),
     (b"%PDF-", FileType.PDF),
     (b"PK\x03\x04", FileType.ZIP),
+    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", FileType.OLE),
 )
 
 # What may come before a signature in a draft: a UTF-8 byte order mark and

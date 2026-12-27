@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator, Mapping
 from typing import BinaryIO, Final
 
 from exposure_check.adapters.byte_reader import ByteReader, DamagedError
+from exposure_check.adapters.collector import Collector, FullError
 from exposure_check.adapters.exif import walk_exif, walk_tiff
 from exposure_check.adapters.image_blocks import (
     MAX_PICTURES,
@@ -22,18 +23,9 @@ from exposure_check.adapters.image_blocks import (
 )
 from exposure_check.adapters.jpeg_blocks import walk_jpeg
 from exposure_check.adapters.xmp import walk_xmp
-from exposure_check.core.file_read import (
-    MAX_RESULT_BYTES,
-    MAX_TEXT_LENGTH,
-    Inspection,
-    Observation,
-    ReadGap,
-    encoded_length,
-)
+from exposure_check.core.file_read import Inspection, Observation, ReadGap
 from exposure_check.core.file_type import FileType
 
-# Leaves room for the gaps and the shape around the observations.
-_MAX_OBSERVED_BYTES: Final = MAX_RESULT_BYTES - 4096
 # All of it together. A JPEG can repeat its blocks for hundreds of megabytes.
 MAX_XMP_BYTES_IN_ALL: Final = 16 * 1024 * 1024
 MAX_PICTURE_BYTES_IN_ALL: Final = 64 * 1024 * 1024
@@ -52,30 +44,19 @@ def inspect_image(file: BinaryIO, file_type: FileType) -> Inspection:
     try:
         inspector.take(WALKS[file_type](ByteReader(file)))
         inspector.take_waiting()
-    except _FullError:
+    except FullError:
         inspector.gaps.add(ReadGap.TOO_MUCH_METADATA)
     return inspector.result()
 
 
-class _FullError(Exception):
-    """The result holds as much as it may."""
-
-
-class _Inspector:
+class _Inspector(Collector):
     def __init__(self) -> None:
-        self.gaps: set[ReadGap] = set()
-        self._observations: list[Observation] = []
-        self._bytes_left = _MAX_OBSERVED_BYTES
+        super().__init__()
         self._xmp_bytes_left = MAX_XMP_BYTES_IN_ALL
         # Pictures inside other blocks, which can hold more pictures in turn.
         self._pictures: deque[bytes] = deque()
         self._picture_count = 0
         self._picture_bytes_left = MAX_PICTURE_BYTES_IN_ALL
-
-    def result(self) -> Inspection:
-        # In the enum's order, so that two runs on one file agree.
-        gaps = tuple(gap for gap in ReadGap if gap in self.gaps)
-        return Inspection(tuple(self._observations), gaps)
 
     def take(self, blocks: Iterator[Block]) -> None:
         """Take in every block, and what is inside it, up to where the walk meets damage."""
@@ -92,7 +73,7 @@ class _Inspector:
     def _take_block(self, block: Block) -> None:
         match block:
             case Observation():
-                self._observe(block)
+                self.observe(block)
             case ReadGap():
                 self.gaps.add(block)
             case ExifBlock():
@@ -116,12 +97,3 @@ class _Inspector:
             self.gaps.add(ReadGap.TOO_LARGE_PART)
         else:
             self.take(walk_xmp(data))
-
-    def _observe(self, observation: Observation) -> None:
-        # A file can give a field any name, or none.
-        field = observation.field[:MAX_TEXT_LENGTH] or "(no name)"
-        kept = Observation(observation.kind, field, observation.value)
-        self._bytes_left -= encoded_length(kept)
-        if self._bytes_left < 0:
-            raise _FullError
-        self._observations.append(kept)

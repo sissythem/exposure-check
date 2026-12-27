@@ -107,7 +107,7 @@ Each piece is one pull request that leaves `main` working and adds an invented e
    not checked.
 
 9. **Word revisions.** Tracked changes with authors, deleted text, comments, `people.xml`, hidden
-   text, template path; embedded objects listed as not checked.
+   text; embedded objects listed as not checked. The template path came with piece 8.
    **Done when:** an invented `.docx` shows each item.
 
 10. **PDF metadata.** Document information, XMP with its edit history, annotation authors,

@@ -22,6 +22,7 @@ from exposure_check.core.file_read import (
     Value,
     ValueForm,
 )
+from exposure_check.core.office_fields import MADE_UP_NAMES, SHAPES
 
 # What is shown for each category, and how many unknown fields are named. The
 # report gives the total too.
@@ -47,7 +48,7 @@ _DESCRIPTIONS: Final[Mapping[FileCategoryKey, str]] = MappingProxyType(
         FileCategoryKey.SOFTWARE: "Names the software that made or changed the file.",
         FileCategoryKey.TIME: "Gives a date, a time or a time zone.",
         FileCategoryKey.IDENTIFIER: (
-            "Gives an identifier that can link this file to other copies of it"
+            "Gives an identifier that can link this file to a person, to other copies of it"
             " or to the file it was made from."
         ),
         FileCategoryKey.EDIT_HISTORY: "Records how the file was edited.",
@@ -56,8 +57,8 @@ _DESCRIPTIONS: Final[Mapping[FileCategoryKey, str]] = MappingProxyType(
         ),
         FileCategoryKey.FREE_TEXT: "Holds text that a person or a program added.",
         FileCategoryKey.PREVIEW: (
-            "Holds another picture, which can show the image as it was"
-            " before it was cropped or blurred."
+            "Holds another picture, which can show the image or page as it was"
+            " before it was cropped, blurred or edited."
         ),
     }
 )
@@ -121,6 +122,8 @@ def category_of(kind: MetadataKind, field: str) -> FileCategory | None:
 
     Raises `UnknownFieldError` for a field that is not in the table.
     """
+    if kind in MADE_UP_NAMES:
+        return FILE_CATEGORIES[MADE_UP_NAMES[kind]]
     table = FIELDS[kind]
     if field in table:
         key = table[field]
@@ -144,7 +147,7 @@ def judge(
             category = None
         else:
             # Many cameras write a blank owner's name.
-            if observation.value.is_empty:
+            if observation.value.is_empty and observation.kind not in MADE_UP_NAMES:
                 continue
             is_known = category is not None or _is_setting(observation)
         if not is_known:
@@ -170,6 +173,15 @@ def judge(
     return findings, UnknownFields(names, len(unknown)) if unknown else None
 
 
+def gives_nothing_away(observation: Observation) -> bool:
+    """Whether the report would not mention the field, so that it need not be handed on.
+
+    A workbook with a thousand comments has thousands of harmless fields.
+    """
+    findings, unknown = judge([observation])
+    return not findings and unknown is None
+
+
 def _is_shown_in_full(value: Value) -> bool:
     """Whether two values that look the same are the same.
 
@@ -181,6 +193,13 @@ def _is_shown_in_full(value: Value) -> bool:
 def _is_setting(observation: Observation) -> bool:
     """Whether a harmless field holds a setting: numbers, a code, or words we know."""
     value = observation.value
+    shape = SHAPES.get(observation.kind, {}).get(observation.field)
+    if shape is not None:
+        return (
+            value.form is ValueForm.TEXT
+            and not value.is_cut
+            and shape.fullmatch(value.shown) is not None
+        )
     match value.form:
         case ValueForm.TEXT:
             words = _WORD.findall(value.shown.lower())

@@ -22,6 +22,11 @@ class FileCategoryKey(StrEnum):
     PREVIEW = "preview"
 
 
+def words(text: str) -> frozenset[str]:
+    """The names in a list that is written with spaces between them."""
+    return frozenset(text.split())
+
+
 type FieldTable = dict[str, FileCategoryKey | None]
 
 

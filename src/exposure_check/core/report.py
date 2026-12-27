@@ -106,8 +106,13 @@ class FileReport:
         """Whether "nothing was found" would mean something.
 
         Not for a damaged file: what was lost could be the one thing to find.
+        Nor for a ZIP that stayed a ZIP: nobody could tell what it holds.
         """
-        is_whole = self.was_inspected and ReadGap.DAMAGED not in self.not_checked
+        is_whole = (
+            self.was_inspected
+            and ReadGap.DAMAGED not in self.not_checked
+            and self.file_type is not FileType.ZIP
+        )
         return bool(self.findings) or is_whole
 
     @property

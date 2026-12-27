@@ -13,6 +13,7 @@ HEADS = {
     "webp": (b"RIFF\x24\x00\x00\x00WEBPVP8 ", FileType.WEBP),
     "pdf": (b"%PDF-1.7\n%\xe2\xe3\xcf\xd3", FileType.PDF),
     "zip": (b"PK\x03\x04\x14\x00\x06\x00\x08\x00", FileType.ZIP),
+    "ole": (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1\x00\x00", FileType.OLE),
 }
 
 
@@ -39,5 +40,7 @@ def test_any_other_start_has_no_known_type(head: bytes) -> None:
     assert detect_file_type(head) is None
 
 
-def test_every_type_has_a_signature() -> None:
-    assert {file_type for _, file_type in HEADS.values()} == set(FileType)
+def test_every_type_has_a_signature_but_those_that_start_as_a_zip() -> None:
+    in_a_zip = {FileType.WORD, FileType.EXCEL, FileType.POWERPOINT, FileType.OPEN_DOCUMENT}
+
+    assert {file_type for _, file_type in HEADS.values()} == set(FileType) - in_a_zip

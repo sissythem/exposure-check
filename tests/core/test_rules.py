@@ -49,6 +49,12 @@ def _field(name: str, value: str = "x", kind: MetadataKind = MetadataKind.EXIF) 
         (MetadataKind.EXIF, "CompositeImageExposureTimes", None),
         (MetadataKind.XMP, "plus:CreditLineRequired", None),
         (MetadataKind.XMP, "mwg-rs:Type", None),
+        (MetadataKind.CUSTOM_PROPERTY, "Asked by Mabel", FileCategoryKey.FREE_TEXT),
+        (MetadataKind.LINK, "attachedTemplate", FileCategoryKey.FILE_NAME),
+        (MetadataKind.LINK, "other", FileCategoryKey.FILE_NAME),
+        (MetadataKind.WORKBOOK, "x15ac:absPath@url", FileCategoryKey.FILE_NAME),
+        (MetadataKind.ZIP, "date", FileCategoryKey.TIME),
+        (MetadataKind.OFFICE_PROPERTY, "ep:Words", None),
     ],
 )
 def test_a_field_has_the_category_of_what_it_gives_away(
@@ -67,6 +73,10 @@ def test_a_field_has_the_category_of_what_it_gives_away(
         (MetadataKind.PNG_TEXT, "author"),
         (MetadataKind.XMP, "dc:Zebedee"),
         (MetadataKind.XMP, "crs:Owner"),
+        (MetadataKind.PART, "xl/worksheets/Zebedee.xml"),
+        (MetadataKind.PACKAGE, "application/x-quill"),
+        (MetadataKind.ZIP, "extra 0x5455"),
+        (MetadataKind.OFFICE_PROPERTY, "cp:zebedee"),
     ],
 )
 def test_a_field_that_is_not_in_the_table_raises_and_is_not_named(
@@ -139,6 +149,12 @@ def test_an_unknown_field_is_named_even_when_it_is_empty() -> None:
         (MetadataKind.XMP, "plus:CreditLineRequired", "http://ns.useplus.org/ldf/vocab/CR-NRQ"),
         (MetadataKind.XMP, "mwg-rs:Type", "Face"),
         (MetadataKind.XMP, "stArea:unit", "normalized"),
+        (MetadataKind.OFFICE_PROPERTY, "ep:ScaleCrop", "false"),
+        (MetadataKind.OFFICE_PROPERTY, "xsi:type", "dcterms:W3CDTF"),
+        (MetadataKind.COMMENT, "x:color@rgb", "FF112233"),
+        (MetadataKind.COMMENT, "mc:Ignorable", "x14ac xr xr2 xr3"),
+        (MetadataKind.PACKAGE, "rel:Relationship@Id", "rId12"),
+        (MetadataKind.PACKAGE, "rel:Relationship@Id", "R0123456789abcdef"),
     ],
 )
 def test_a_setting_that_holds_what_it_is_for_is_harmless(
@@ -155,6 +171,12 @@ def test_a_setting_that_holds_what_it_is_for_is_harmless(
         _field("crs:Exposure2012", "Zebedee Quorn", MetadataKind.XMP),
         _field("crs:ToneCurve", "1" * 300 + "Zebedee Quorn", MetadataKind.XMP),
         Observation(MetadataKind.EXIF, "FileSource", bytes_value(26)),
+        _field("ep:Words", "Zebedee Quorn", MetadataKind.OFFICE_PROPERTY),
+        # A word that a photo's settings may hold means nothing here.
+        _field("ep:Words", "Face", MetadataKind.OFFICE_PROPERTY),
+        _field("rel:Relationship@Id", "rIdZebedee", MetadataKind.PACKAGE),
+        _field("mc:Ignorable", "zebedee", MetadataKind.COMMENT),
+        _field("cp:coreProperties", "Zebedee Quorn", MetadataKind.OFFICE_PROPERTY),
     ],
 )
 def test_a_setting_that_holds_anything_else_is_named_as_not_checked(
