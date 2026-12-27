@@ -154,7 +154,7 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | 4b. The default model         | planned   |     |
 | 5. Report and command line    | done      | #8  |
 | 6. Worker processes           | done      | #9  |
-| 7. Images                     | in review | #10 |
+| 7. Images                     | done      | #10 |
 | 8. Office properties          | planned   |     |
 | 9. Word revisions             | planned   |     |
 | 10. PDF metadata              | planned   |     |
