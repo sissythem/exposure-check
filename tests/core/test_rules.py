@@ -153,6 +153,11 @@ def test_an_unknown_field_is_named_even_when_it_is_empty() -> None:
         (MetadataKind.OFFICE_PROPERTY, "xsi:type", "dcterms:W3CDTF"),
         (MetadataKind.COMMENT, "x:color@rgb", "FF112233"),
         (MetadataKind.COMMENT, "mc:Ignorable", "x14ac xr xr2 xr3"),
+        (MetadataKind.COMMENT, "p188:cm@status", "resolved"),
+        (MetadataKind.COMMENT, "p188:reply@status", "active"),
+        (MetadataKind.COMMENT, "tc:threadedComment@ref", "XFD1048576"),
+        (MetadataKind.COMMENT, "tc:person@providerId", "Windows Live"),
+        (MetadataKind.COMMENT, "x:sz@val", "10.5"),
         (MetadataKind.PACKAGE, "rel:Relationship@Id", "rId12"),
         (MetadataKind.PACKAGE, "rel:Relationship@Id", "R0123456789abcdef"),
     ],
@@ -176,7 +181,24 @@ def test_a_setting_that_holds_what_it_is_for_is_harmless(
         _field("ep:Words", "Face", MetadataKind.OFFICE_PROPERTY),
         _field("rel:Relationship@Id", "rIdZebedee", MetadataKind.PACKAGE),
         _field("mc:Ignorable", "zebedee", MetadataKind.COMMENT),
+        # What is shown fits the shape, and the rest is not shown.
+        _field("mc:Ignorable", "xr2 " * 75 + "zebedee", MetadataKind.COMMENT),
         _field("cp:coreProperties", "Zebedee Quorn", MetadataKind.OFFICE_PROPERTY),
+        *(
+            _field(name, "Zebedee", MetadataKind.COMMENT)
+            for name in (
+                "x:color@rgb",
+                "p188:cm@status",
+                "p188:reply@status",
+                "tc:threadedComment@ref",
+                "tc:person@providerId",
+                "p188:author@providerId",
+                "p15:presenceInfo@providerId",
+            )
+        ),
+        # Too long for a number that a program would write.
+        _field("ep:Words", "1" * 21, MetadataKind.OFFICE_PROPERTY),
+        _field("x:sz@val", "0." + "1" * 21, MetadataKind.COMMENT),
     ],
 )
 def test_a_setting_that_holds_anything_else_is_named_as_not_checked(

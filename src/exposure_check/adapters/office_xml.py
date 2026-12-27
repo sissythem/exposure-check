@@ -10,6 +10,7 @@ from typing import Final, NamedTuple
 from exposure_check.adapters.xml_reader import TooLargeXmlError, XmlTarget, short_name
 from exposure_check.core.field_table import words
 from exposure_check.core.file_read import MetadataKind, Observation, text_value
+from exposure_check.core.office_fields import OFFICE_FIELDS
 
 type Observe = Callable[[Observation], None]
 
@@ -47,10 +48,12 @@ _PREFIXES: Final[Mapping[str, str]] = {
     f"{_STRICT}drawingml/main": "a",
     f"{_OPEN_XML}presentationml/2006/main": "p",
     f"{_STRICT}presentationml/main": "p",
+    f"{_MICROSOFT}spreadsheetml/2009/9/main": "x14",
     f"{_MICROSOFT}spreadsheetml/2010/11/ac": "x15ac",
     f"{_MICROSOFT}spreadsheetml/2014/revision": "xr",
     f"{_MICROSOFT}spreadsheetml/2018/threadedcomments": "tc",
     f"{_MICROSOFT}spreadsheetml/2020/threadedcomments2": "tc2",
+    f"{_MICROSOFT}powerpoint/2010/main": "p14",
     f"{_MICROSOFT}powerpoint/2012/main": "p15",
     f"{_MICROSOFT}powerpoint/2018/8/main": "p188",
     f"{_MICROSOFT}drawing/2013/main/command": "ac",
@@ -86,8 +89,7 @@ def name_of(tag: str) -> str:
 
 def attribute_field(element: str, attribute: str) -> str:
     """The name of an attribute's field. One from another namespace has a name of its own."""
-    is_own = ":" in attribute or attribute.startswith("{")
-    return attribute if is_own else f"{element}@{attribute}"
+    return attribute if ":" in attribute else f"{element}@{attribute}"
 
 
 class _Open(NamedTuple):
@@ -109,16 +111,17 @@ class FieldReader(XmlTarget):
         self._observe = observe
         self._kind = kind
         self._open: list[_Open] = []
+        # Judging each of millions of empty elements would take longer than a worker has.
         self._empty: set[str] = set()
 
     def start(self, tag: str, attributes: dict[str, str], /) -> None:
         if len(self._open) == MAX_DEPTH:
             raise TooLargeXmlError
         name = name_of(tag)
-        named = {name_of(attribute): value for attribute, value in attributes.items()}
-        self._open.append(self._opened(name, named))
-        for attribute, value in named.items():
-            self._keep(self._kind, attribute_field(name, attribute), value)
+        self._open.append(self._opened(name, attributes))
+        # Two attributes can have one name of ours, as with the usual and the Strict address.
+        for attribute, value in attributes.items():
+            self._keep(self._kind, attribute_field(name, name_of(attribute)), value)
 
     def _opened(self, name: str, attributes: dict[str, str]) -> _Open:
         """What to keep for a new element."""
@@ -126,7 +129,10 @@ class FieldReader(XmlTarget):
         return _Open(self._kind, name, [])
 
     def _use_attributes(self, name: str, attributes: dict[str, str]) -> None:
-        """A subclass takes out the attributes it uses. The rest are handed out."""
+        """A subclass takes out the attributes it uses, by the names in the file.
+
+        The rest are handed out.
+        """
 
     def data(self, text: str, /) -> None:
         self._open[-1].texts.append(text)
@@ -205,36 +211,69 @@ class PropertyReader(FieldReader):
             self._waiting = None
 
 
-# What is read in the workbook itself. The rest of it is content.
-_WORKBOOK_FIELDS: Final = words(
-    "x:fileSharing@userName x:customWorkbookView@name x15ac:absPath@url "
-    "xr:revisionPtr@documentId x:webPublishObject@destinationFile "
-    "x:webPublishObject@title"
-)
-WORKBOOK: Final = "x:workbook"
-_SHEET: Final = "x:sheet"
+_SHEET_IN_LIST: Final = "x:sheet"
+# PowerPoint gives this name to the first section by itself.
+_DEFAULT_SECTION: Final = ("p14:section@name", "Default Section")
 
 
-class WorkbookReader(XmlTarget):
-    """Reads who reserved a workbook, where it was saved, and whether a sheet is hidden."""
+def _wanted(kind: MetadataKind) -> dict[str, str]:
+    """The elements to look at in a part of this kind, each by the tag the parser gives it."""
+    names = {field.partition("@")[0] for field in OFFICE_FIELDS[kind]} | {_SHEET_IN_LIST}
+    return {
+        f"{{{address}}}{name.removeprefix(f'{prefix}:')}": name
+        for address, prefix in _PREFIXES.items()
+        for name in names
+        if name.startswith(f"{prefix}:")
+    }
 
-    def __init__(self, observe: Observe) -> None:
+
+class ContentReader(XmlTarget):
+    """Reads a workbook, a sheet or a presentation: the fields the core has for it, and no others.
+
+    A sheet can have a million cells, so an element without such a field costs one lookup.
+    """
+
+    def __init__(self, observe: Observe, kind: MetadataKind) -> None:
         self._observe = observe
+        self._kind = kind
+        self._fields = OFFICE_FIELDS[kind]
+        self._wanted = _wanted(kind)
         self._has_started = False
+        # An element whose own text is a field, with how deep we are in it.
+        self._text_field = ""
+        self._texts: list[str] = []
+        self._depth = 0
         self.has_hidden_sheet = False
 
     def start(self, tag: str, attributes: dict[str, str], /) -> None:
-        name = name_of(tag)
+        if self._depth:
+            self._depth += 1
+        name = self._wanted.get(tag)
         if not self._has_started:
             self._has_started = True
             # Anything else as the first element is a name the core does not know.
-            self._keep(name, "")
-        if name == _SHEET and attributes.get("state", "visible") != "visible":
+            self._keep(name or name_of(tag), "")
+        if name is None:
+            return
+        if name == _SHEET_IN_LIST and attributes.get("state", "visible") != "visible":
             self.has_hidden_sheet = True
         for attribute, value in attributes.items():
             field = attribute_field(name, name_of(attribute))
-            if field in _WORKBOOK_FIELDS:
+            if field in self._fields and (field, value) != _DEFAULT_SECTION:
                 self._keep(field, value)
+        if self._fields.get(name) is not None and not self._depth:
+            self._text_field, self._depth = name, 1
+
+    def data(self, text: str, /) -> None:
+        if self._depth:
+            self._texts.append(text)
+
+    def end(self, _tag: str, /) -> None:
+        if self._depth:
+            self._depth -= 1
+            if not self._depth:
+                self._keep(self._text_field, "".join(self._texts))
+                self._texts.clear()
 
     def comment(self, text: str, /) -> None:
         self._keep("xml-comment", text)
@@ -243,7 +282,7 @@ class WorkbookReader(XmlTarget):
         self._keep("xml-instruction", f"{target} {text or ''}")
 
     def _keep(self, field: str, text: str) -> None:
-        self._observe(Observation(MetadataKind.WORKBOOK, field, text_value(text)))
+        self._observe(Observation(self._kind, field, text_value(text)))
 
 
 class RootFoundError(Exception):

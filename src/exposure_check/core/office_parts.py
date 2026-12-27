@@ -6,13 +6,11 @@ type that is not here raises, and the caller names it as not checked. So a
 type whose content we are not sure of is left out on purpose.
 """
 
-import re
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Final
 
-from exposure_check.core.field_table import words
 from exposure_check.core.file_read import ReadGap
 from exposure_check.core.file_type import FileType
 
@@ -22,13 +20,18 @@ class PartReading(StrEnum):
 
     # Every text and attribute: document properties, comments and their authors.
     FIELDS = "fields"
+    # A few fields, of which the rest is content.
     WORKBOOK = "workbook"
+    PRESENTATION = "presentation"
+    SHEET = "sheet"
+    # Only whether it is hidden.
     SLIDE = "slide"
     # A picture of the first page. It is a finding, and its own metadata is not read.
     PREVIEW = "preview"
 
 
-# None is content: what a reader of the document sees, and how it is laid out.
+# None is content: the document itself and how it is laid out. Not all of it is in
+# plain view: `design/overview.md` lists what we know a reader could miss.
 type PartMeaning = PartReading | ReadGap | None
 
 
@@ -83,7 +86,7 @@ def _main_meaning(content_type: str, file_type: FileType) -> PartMeaning:
         case FileType.EXCEL:
             return PartReading.WORKBOOK
         case _:
-            return None
+            return PartReading.PRESENTATION
 
 
 type _Rows = list[tuple[str, PartMeaning]]
@@ -116,16 +119,22 @@ CONTENT_TYPES: Final[Mapping[str, PartMeaning]] = _lowered(
     _rows(_READ, "spreadsheetml.comments", before=_OPEN_XML, after="+xml"),
     _rows(_READ, "threadedcomments person", before=_MS_EXCEL, after="+xml"),
     _rows(
+        PartReading.SHEET,
+        "worksheet chartsheet dialogsheet",
+        before=f"{_OPEN_XML}spreadsheetml.",
+        after="+xml",
+    ),
+    _rows(
         None,
-        "worksheet chartsheet dialogsheet sharedStrings styles calcChain sheetMetadata table"
-        " tableSingleCells pivotTable",
+        "sharedStrings styles calcChain sheetMetadata table tableSingleCells pivotTable",
         before=f"{_OPEN_XML}spreadsheetml.",
         after="+xml",
     ),
     _rows(
         None,
         "slicer timeline wsSortMap featurepropertybag rdarray rdrichvalue rdrichvaluestructure"
-        " rdrichvaluetypes rdsupportingpropertybag rdsupportingpropertybagstructure richstyles",
+        " rdrichvaluetypes rdsupportingpropertybag rdsupportingpropertybagstructure"
+        " richstyles richvaluerel",
         before=_MS_EXCEL,
         after="+xml",
     ),
@@ -289,11 +298,12 @@ RELATIONSHIPS: Final[Mapping[str, PartMeaning]] = _table(
     ),
     _rows(PartReading.PREVIEW, "metadata/thumbnail"),
     _rows(PartReading.SLIDE, "slide"),
+    _rows(PartReading.SHEET, "worksheet chartsheet dialogsheet"),
     _rows(
         None,
-        f"{MAIN_PART} {HYPERLINK} worksheet chartsheet dialogsheet sharedStrings styles calcChain"
-        " sheetMetadata table tableSingleCells pivotTable theme themeOverride drawing chart"
-        " chartUserShapes diagramColors diagramData diagramLayout diagramQuickStyle vmlDrawing"
+        f"{MAIN_PART} {HYPERLINK} sharedStrings styles calcChain sheetMetadata table"
+        " tableSingleCells pivotTable theme themeOverride drawing chart chartUserShapes"
+        " diagramColors diagramData diagramLayout diagramQuickStyle vmlDrawing"
         " slideLayout slideMaster notesMaster handoutMaster presProps viewProps tableStyles"
         " settings webSettings fontTable numbering footnotes endnotes header footer"
         " ms:2007/relationships/diagramDrawing ms:2007/relationships/slicer"
@@ -302,7 +312,7 @@ RELATIONSHIPS: Final[Mapping[str, PartMeaning]] = _table(
         " ms:2006/relationships/wsSortMap ms:2007/relationships/stylesWithEffects"
         " ms:2022/11/relationships/FeaturePropertyBag ms:2017/06/relationships/rdArray"
         " ms:2017/06/relationships/rdRichValue ms:2017/06/relationships/rdRichValueStructure"
-        " ms:2017/06/relationships/rdRichValueTypes"
+        " ms:2017/06/relationships/rdRichValueTypes ms:2022/10/relationships/richValueRel"
         " ms:2017/06/relationships/rdSupportingPropertyBag"
         " ms:2017/06/relationships/rdSupportingPropertyBagStructure"
         " ms:2017/06/relationships/richStyles",
@@ -402,70 +412,3 @@ def relationship_name(address: str) -> str:
             name = prefix + _OTHER_NAMES.get(name, name)
             return _BY_LOWERED_NAME.get(name, address)
     return address
-
-
-# The names that Office, LibreOffice and the common libraries give to the parts
-# we read or call content. Any other name could be the message.
-_ANY_PROGRAM: Final = (
-    r"docProps/(?:app|core|custom)#\.xml"
-    r"|docProps/thumbnail\.(?:jpe?g|png|emf|wmf)"
-    r"|package/services/metadata/core-properties/[0-9a-f]{32}\.psmdcp"
-)
-_IN_ITS_FOLDER: Final = (
-    r"theme/theme(?:Override)?#\.xml"
-    r"|charts/(?:chart|chartEx|style|colors)#\.xml"
-    r"|(?:diagrams|graphics)/(?:data|layout|quickStyle|colors|drawing)#\.xml"
-    r"|drawings/(?:drawing#\.xml|(?:vmlDrawing|commentsDrawing|legacyDrawing)#\.vml)"
-)
-_WORD_PARTS: Final = (
-    r"(?:glossary/)?(?:document|styles|stylesWithEffects|settings|webSettings|fontTable"
-    r"|numbering|footnotes|endnotes|header|footer|comments|commentsExtended"
-    r"|commentsExtensible|commentsIds|people)#\.xml"
-)
-_EXCEL_PARTS: Final = (
-    r"(?:workbook|styles|sharedStrings|calcChain|metadata|comments)#\.xml"
-    r"|comments/comment#\.xml|persons/person#\.xml"
-    r"|threadedComments/threadedComment#\.xml"
-    r"|(?:worksheets|chartsheets|dialogsheets)/(?:sheet|wsSortMap)#\.xml"
-    r"|tables/(?:table|tableSingleCells)#\.xml|pivotTables/pivotTable#\.xml"
-    r"|slicers/slicer#\.xml|timelines/timeline#\.xml"
-    r"|featurePropertyBag/featurePropertyBag#\.xml"
-    r"|richData/(?:rdarray|richStyles|rdRichValue(?:Structure|Types)?"
-    r"|rdSupportingPropertyBag(?:Structure)?)#\.xml"
-)
-_POWERPOINT_PARTS: Final = (
-    r"(?:presentation|presProps|viewProps|tableStyles|commentAuthors|authors)#\.xml"
-    r"|(?:slides/slide|slideLayouts/slideLayout|slideMasters/slideMaster"
-    r"|notesMasters/notesMaster|handoutMasters/handoutMaster|comments/comment)#\.xml"
-    r"|comments/modernComment_[0-9A-F]{1,8}_[0-9A-F]{1,8}\.xml"
-)
-
-
-def _names(folder: str, parts: str) -> re.Pattern[str]:
-    names = rf"{_ANY_PROGRAM}|{folder}/(?:{_IN_ITS_FOLDER}|{parts})"
-    # "#" is the number that tells two parts of one kind apart.
-    return re.compile(names.replace("#", "[0-9]{0,6}"), re.IGNORECASE)
-
-
-_PART_NAMES: Final[Mapping[FileType, re.Pattern[str]]] = MappingProxyType(
-    {
-        FileType.WORD: _names("word", _WORD_PARTS),
-        FileType.EXCEL: _names("xl", _EXCEL_PARTS),
-        FileType.POWERPOINT: _names("ppt", _POWERPOINT_PARTS),
-    }
-)
-
-
-def is_usual_name(part: str, file_type: FileType) -> bool:
-    """Whether a program gives this name to a part of this type of file by itself."""
-    return _PART_NAMES[file_type].fullmatch(part) is not None
-
-
-# What programs declare a type for in every file they write, used or not.
-USUAL_EXTENSIONS: Final = words(
-    "rels xml bin vml png jpg jpeg jpe jfif gif tif tiff bmp dib svg webp "
-    "heic avif emf wmf pict pct pcx ico wdp fntdata odttf ttf otf doc docx "
-    "docm dot dotx xls xlsx xlsm xlsb ppt pptx pptm sldx sldm vsd vsdx pdf "
-    "rtf mp3 mp4 m4a m4v mov avi mpg mpeg wav wma wmv aac aif aiff mid midi "
-    "au webm glb sigs psmdcp"
-)

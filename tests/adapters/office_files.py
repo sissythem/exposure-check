@@ -82,19 +82,22 @@ def zip_file(  # noqa: PLR0913 # each is one part of a ZIP that a test can break
     out += directory + after_directory
     numbers = {
         "disk": 0,
+        "first_disk": 0,
+        "count_here": len(entries),
         "count": len(entries),
         "size": len(directory),
         "offset": start,
     } | dict(end or {})
     if has_64:
         out += _end_64(numbers, len(out))
-        numbers = {"disk": 0, "count": 0xFFFF, "size": 0xFFFFFFFF, "offset": 0xFFFFFFFF}
+        numbers |= dict.fromkeys(("count_here", "count"), 0xFFFF)
+        numbers |= dict.fromkeys(("size", "offset"), 0xFFFFFFFF)
     out += struct.pack(
         "<4s4H2LH",
         b"PK\5\6",
         numbers["disk"],
-        0,
-        numbers["count"],
+        numbers["first_disk"],
+        numbers["count_here"],
         numbers["count"],
         numbers["size"],
         numbers["offset"],
@@ -155,7 +158,9 @@ _NAMESPACES: Final = {
     "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
     "xr": "http://schemas.microsoft.com/office/spreadsheetml/2014/revision",
     "x15ac": "http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac",
+    "x14": "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main",
     "tc": "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments",
+    "p14": "http://schemas.microsoft.com/office/powerpoint/2010/main",
     "p15": "http://schemas.microsoft.com/office/powerpoint/2012/main",
     "p188": "http://schemas.microsoft.com/office/powerpoint/2018/8/main",
 }

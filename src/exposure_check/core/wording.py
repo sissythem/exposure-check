@@ -183,7 +183,7 @@ def _limit_text(
 ) -> str:
     match reason:
         case ReadGap.TOO_LARGE_PART:
-            return "a part of its metadata is larger than this version reads."
+            return "a part of it is larger than this version reads."
         case ReadGap.TOO_MANY_PICTURES:
             return "it holds more pictures than this version reads, so the rest were not read."
         case ReadGap.TOO_MUCH_METADATA:

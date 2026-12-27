@@ -13,17 +13,18 @@ from exposure_check.adapters.office_xml import FieldReader, Observe
 from exposure_check.adapters.zip_reader import Part, part_key
 from exposure_check.core.file_read import MetadataKind, Observation, ReadGap, text_value
 from exposure_check.core.office_fields import OTHER_LINK
+from exposure_check.core.office_names import USUAL_EXTENSIONS
 from exposure_check.core.office_parts import (
     HYPERLINK,
     RELATIONSHIPS,
-    USUAL_EXTENSIONS,
     relationship_name,
 )
 
 CONTENT_TYPES_KEY: Final = "[content_types].xml"
 _RELATIONSHIPS_FILE: Final = re.compile(r"((?:.*/)?)_rels/([^/]*)\.rels", re.DOTALL)
 
-# A web or e-mail address that the text links to. The reader of the document sees it.
+# A web or e-mail address that the text links to. A document can have hundreds, so they are
+# left out, though the reader sees only the text of the link.
 _WEB_LINK: Final = re.compile(r"\s*(?:https?://|mailto:)", re.IGNORECASE)
 # A path with nothing in it that leads nowhere, where someone could leave a word.
 _PLAIN_PATH: Final = re.compile(r"(?:/|(?:\.\./)*)[^/.%#?\\][^/%#?\\]*(?:/[^/.%#?\\][^/%#?\\]*)*")
@@ -47,7 +48,7 @@ class ContentTypes:
     def __init__(self) -> None:
         self.by_extension: dict[str, set[str]] = {}
         self.by_part: dict[str, set[str]] = {}
-        # The names as the file has them, for the parts that are not there.
+        # The key for each name as the file writes it.
         self.part_names: dict[str, str] = {}
 
     @property
@@ -80,7 +81,7 @@ class ContentTypesReader(FieldReader):
         elif name == "ct:Override" and {"PartName", "ContentType"} <= attributes.keys():
             part_name = attributes.pop("PartName")
             key = part_key(part_name)
-            self._types.part_names[key] = part_name
+            self._types.part_names[part_name] = key
             self._types.by_part.setdefault(key, set()).add(attributes.pop("ContentType"))
 
 

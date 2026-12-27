@@ -31,7 +31,8 @@ from office_files import (
 )
 
 from exposure_check.adapters import office_xml
-from exposure_check.core.file_read import MAX_TEXT_LENGTH, MetadataKind, ReadGap
+from exposure_check.adapters.xml_reader import parse_xml
+from exposure_check.core.file_read import MAX_TEXT_LENGTH, MetadataKind, Observation, ReadGap
 
 # --- Document properties ---
 
@@ -182,6 +183,12 @@ def test_a_custom_property_is_shown_by_the_name_its_user_gave_it() -> None:
         ]
     }
     assert unknown(raw) == []
+
+
+def test_a_custom_property_without_a_name_is_named_as_unknown() -> None:
+    raw = with_custom(excel(), "<op:property><vt:lpwstr>Mabel</vt:lpwstr></op:property>").build()
+
+    assert unknown(raw) == [(MetadataKind.OFFICE_PROPERTY, "op:property")]
 
 
 def test_a_custom_property_inside_another_hides_neither() -> None:
@@ -475,6 +482,23 @@ def test_more_observations_than_fit_are_a_gap_and_the_first_are_kept() -> None:
 
     assert gaps(raw) == {ReadGap.TOO_MUCH_METADATA}
     assert found(raw)["person"] == [("dc:creator", OWNER)]
+
+
+def test_an_empty_element_is_handed_out_once() -> None:
+    observed: list[Observation] = []
+
+    parse_xml([b"<a><b/><b/><c/><b/></a>"], office_xml.FieldReader(observed.append))
+
+    assert [observation.field for observation in observed] == ["b", "c", "a"]
+
+
+def test_a_value_that_repeats_takes_room_once() -> None:
+    title = "<dc:title>Bridge costs</dc:title>"
+
+    raw = with_core(excel(), title * 60_000).build()
+
+    assert gaps(raw) == set()
+    assert found(raw) == {"free_text": [("dc:title", "Bridge costs")]}
 
 
 def test_many_parts_and_long_xml_are_read_in_reasonable_time() -> None:

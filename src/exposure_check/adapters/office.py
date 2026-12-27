@@ -24,10 +24,10 @@ from exposure_check.adapters.office_package import (
 )
 from exposure_check.adapters.office_xml import (
     SLIDE,
+    ContentReader,
     PropertyReader,
     RootFoundError,
     SlideReader,
-    WorkbookReader,
 )
 from exposure_check.adapters.xml_reader import XmlProblem, XmlTarget, parse_xml
 from exposure_check.adapters.zip_reader import (
@@ -47,6 +47,7 @@ from exposure_check.core.file_read import (
     text_value,
 )
 from exposure_check.core.file_type import FileType
+from exposure_check.core.office_names import is_properties_name, is_usual_name
 from exposure_check.core.office_parts import (
     MAIN_PART,
     MAIN_TYPES,
@@ -54,7 +55,6 @@ from exposure_check.core.office_parts import (
     PartMeaning,
     PartReading,
     UnknownPartError,
-    is_usual_name,
     meaning_of_content_type,
     meaning_of_relationship,
 )
@@ -81,9 +81,13 @@ _XML_GAPS: Final = {
     XmlProblem.DOCUMENT_TYPE: ReadGap.REFUSED_XML,
     XmlProblem.TOO_LARGE: ReadGap.TOO_LARGE_PART,
 }
-# The meanings whose parts must have a name that a program gives by itself.
-# The others are listed as not checked anyway.
-_NAMED: Final = frozenset({None, ReadGap.WORD_REVISIONS, *PartReading})
+# Every Word file has this gap, so it does not say that one of its parts was listed.
+_LISTED: Final = frozenset(ReadGap) - {ReadGap.WORD_REVISIONS}
+_CONTENT_KINDS: Final = {
+    PartReading.WORKBOOK: MetadataKind.WORKBOOK,
+    PartReading.PRESENTATION: MetadataKind.PRESENTATION,
+    PartReading.SHEET: MetadataKind.SHEET,
+}
 
 
 def inspect_zip(file: BinaryIO) -> FileRead:
@@ -146,7 +150,8 @@ class _Inspector(Collector):
                 self._read_relationships(source)
         readings = self._judge_parts(file_type)
         self._judge_declarations(file_type)
-        for part, reading in readings:
+        # Sheets come last: a large one must not use up the limit that the properties need.
+        for part, reading in sorted(readings, key=lambda each: each[1] is PartReading.SHEET):
             self._read_part(part, reading)
         for observation in self._archive.notes.observations:
             self._take(observation)
@@ -166,7 +171,7 @@ class _Inspector(Collector):
         if has_types and _relationships_key(_ROOT) not in self._archive.parts:
             self.gaps.add(ReadGap.DAMAGED)
         for relationship in self._relationships:
-            if relationship.name != MAIN_PART or relationship.source != _ROOT:
+            if relationship.name != MAIN_PART:
                 continue
             for part in self._archive.parts.get(relationship.target, []):
                 for content_type in sorted(self._types.of(part)):
@@ -192,10 +197,10 @@ class _Inspector(Collector):
                 meanings = self._meanings(part, names.get(key, set()), file_type)
                 source = source_of(key)
                 is_package = key == CONTENT_TYPES_KEY or source is not None
-                has_odd_name = not is_plain_name(part) or (
-                    not is_package
-                    and not _NAMED.isdisjoint(meanings)
-                    and not is_usual_name(part.name, file_type)
+                # A part that is listed as not checked needs no name as well.
+                must_be_usual = not is_package and meanings and _LISTED.isdisjoint(meanings)
+                has_odd_name = not is_plain_name(part.name) or (
+                    must_be_usual and not is_usual_name(part.name, file_type)
                 )
                 if has_odd_name:
                     self._name_part(part.name)
@@ -232,13 +237,16 @@ class _Inspector(Collector):
             except UnknownPartError:
                 # The relationship was named when it was read.
                 continue
+        if is_properties_name(part.key):
+            # Its type may say no more than "XML", and what leads to it may be wrong.
+            meanings.add(PartReading.FIELDS)
         return sorted(meanings, key=str)
 
     def _judge_folder(self, part: Part, sorted_keys: list[str]) -> None:
         """A folder needs no entry of its own, and its name could be the message."""
         following = bisect_right(sorted_keys, part.key)
         holds_a_part = following < len(sorted_keys) and sorted_keys[following].startswith(part.key)
-        if not is_plain_name(part) or not holds_a_part:
+        if not is_plain_name(part.name) or not holds_a_part:
             self._name_part(part.name)
         if part.compressed_size:
             # Two bytes are "nothing", compressed. Anything else is noted.
@@ -255,9 +263,13 @@ class _Inspector(Collector):
         for extension in self._types.odd_extensions:
             if extension not in used:
                 self._take(Observation(MetadataKind.PACKAGE, extension, bytes_value(0)))
-        for key, name in self._types.part_names.items():
-            is_usual = name.startswith("/") and is_usual_name(name[1:], file_type)
-            if key not in self._archive.parts and not is_usual:
+        for name, key in self._types.part_names.items():
+            parts = self._archive.parts.get(key, [])
+            if name in {f"/{part.name}" for part in parts}:
+                # Judged with the part itself.
+                continue
+            is_plain = name.startswith("/") and is_plain_name(name[1:])
+            if not is_plain or not (parts or is_usual_name(name[1:], file_type)):
                 self._name_part(name)
 
     def _name_part(self, name: str) -> None:
@@ -284,10 +296,10 @@ class _Inspector(Collector):
         match reading:
             case PartReading.FIELDS:
                 self._read_xml(part, PropertyReader(self._take))
-            case PartReading.WORKBOOK:
-                workbook = WorkbookReader(self._take)
-                self._read_xml(part, workbook)
-                if workbook.has_hidden_sheet:
+            case PartReading.WORKBOOK | PartReading.PRESENTATION | PartReading.SHEET:
+                content = ContentReader(self._take, _CONTENT_KINDS[reading])
+                self._read_xml(part, content)
+                if content.has_hidden_sheet:
                     self.gaps.add(ReadGap.HIDDEN_PAGES)
             case PartReading.SLIDE:
                 self._read_slide(part)

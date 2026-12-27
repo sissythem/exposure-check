@@ -180,17 +180,48 @@ _COMMENTS: Final = (
     )
 )
 
-# --- The workbook, of which only these are read ---
+# --- The workbook, its sheets and the presentation, of which only these are read ---
 
-_WORKBOOK: Final = table(
-    "x:workbook",
+# The elements that such a part may start with.
+_WORKBOOK_ROOTS, _WORKBOOK_ROOT_SHAPES = _containers("x:workbook")
+_SHEET_ROOTS, _SHEET_ROOT_SHAPES = _containers("x:worksheet x:chartsheet x:dialogsheet")
+_PRESENTATION_ROOTS, _PRESENTATION_ROOT_SHAPES = _containers("p:presentation")
+
+_WORKBOOK: Final = _WORKBOOK_ROOTS | table(
+    "",
     {
         # A personal view of a shared workbook has the name of its user.
         _K.PERSON: "x:fileSharing@userName x:customWorkbookView@name",
-        _K.FILE_NAME: "x15ac:absPath@url x:webPublishObject@destinationFile",
+        # Excel makes the identifier of a web page from the name of the file.
+        _K.FILE_NAME: "x15ac:absPath@url x:webPublishObject@destinationFile"
+        " x:webPublishObject@divId",
         _K.IDENTIFIER: "xr:revisionPtr@documentId",
-        _K.FREE_TEXT: "x:webPublishObject@title xml-comment xml-instruction",
+        _K.FREE_TEXT: "x:webPublishObject@title x:webPublishObject@sourceObject"
+        " x:definedName@comment x:definedName@description x:definedName@help"
+        " x:definedName@statusBar x:definedName@customMenu x:functionGroup@name"
+        " x:smartTagType@name x:smartTagType@namespaceUri x:smartTagType@url"
+        " xml-comment xml-instruction",
     },
+)
+_SHEET: Final = _SHEET_ROOTS | table(
+    "",
+    {
+        # Excel fills in who made or changed a scenario.
+        _K.PERSON: "x:scenario@user",
+        _K.FILE_NAME: "x:webPublishItem@destinationFile x:webPublishItem@divId x:oleObject@link",
+        # The accounts that may edit a range.
+        _K.IDENTIFIER: "x:protectedRange@securityDescriptor x:securityDescriptor"
+        " x14:protectedRange@securityDescriptor x14:securityDescriptor",
+        _K.FREE_TEXT: "x:scenario@name x:scenario@comment x:inputCells@val"
+        " x:protectedRange@name x14:protectedRange@name"
+        " x:webPublishItem@title x:webPublishItem@sourceObject"
+        " x:dataRef@name x:dataRef@sheet x:customProperty@name"
+        " x:cellSmartTagPr@key x:cellSmartTagPr@val x:objectPr@altText x:controlPr@altText"
+        " xml-comment xml-instruction",
+    },
+)
+_PRESENTATION: Final = _PRESENTATION_ROOTS | table(
+    "", {_K.FREE_TEXT: "p14:section@name p:custShow@name xml-comment xml-instruction"}
 )
 
 # --- The package: its content types and relationships ---
@@ -209,6 +240,8 @@ OFFICE_FIELDS: Final[Mapping[MetadataKind, FieldTable]] = MappingProxyType(
         MetadataKind.CUSTOM_PROPERTY: {},
         MetadataKind.COMMENT: _COMMENTS,
         MetadataKind.WORKBOOK: _WORKBOOK,
+        MetadataKind.SHEET: _SHEET,
+        MetadataKind.PRESENTATION: _PRESENTATION,
         MetadataKind.LINK: dict.fromkeys([*RELATIONSHIPS, OTHER_LINK], _K.FILE_NAME),
         # No field: only a part whose name no program gives by itself is handed out.
         MetadataKind.PART: {},
@@ -230,12 +263,18 @@ def _shapes_of(kind: MetadataKind) -> dict[str, re.Pattern[str]]:
         case MetadataKind.COMMENT:
             shapes = _EVERYWHERE_SHAPES | _COMMENT_CONTAINER_SHAPES | _COMMENT_FIELD_SHAPES
         case MetadataKind.WORKBOOK:
-            shapes = {"x:workbook": _EMPTY}
+            shapes = _WORKBOOK_ROOT_SHAPES
+        case MetadataKind.SHEET:
+            shapes = _SHEET_ROOT_SHAPES
+        case MetadataKind.PRESENTATION:
+            shapes = _PRESENTATION_ROOT_SHAPES
         case MetadataKind.PACKAGE:
             shapes = _PACKAGE_CONTAINER_SHAPES | {
                 # Office, LibreOffice and the common libraries number them, or use hex digits.
                 "rel:Relationship@Id": re.compile(
                     r"(?:rId|Id|rel|R)[0-9]{1,6}|R[0-9a-fA-F]{15,32}|rId[0-9]{1,6}_[0-9]{1,6}"
+                    # What openpyxl calls the two parts that hold a sheet's comments.
+                    r"|comments|anysvml"
                 )
             }
         case _:

@@ -500,8 +500,8 @@ def test_an_image_with_no_metadata_exits_0_and_is_no_clearance(tmp_path: Path) -
             word().build(),
             "(Word file)\n"
             "  Nothing was found in what was checked.\n"
-            "  Not checked: this version cannot look for tracked changes, comments and hidden"
-            " text in Word files yet.\n",
+            "  Not checked: this version cannot look for tracked changes, comments, hidden text"
+            " and document settings in Word files yet.\n",
             id="a plain Word file",
         ),
     ],
@@ -545,7 +545,7 @@ READ_GAPS = {
     " so it was not read.",
     ReadGap.CONTENT_CREDENTIALS: "it has C2PA content credentials, or a link to them,"
     " which this version cannot read yet.",
-    ReadGap.TOO_LARGE_PART: "a part of its metadata is larger than this version reads.",
+    ReadGap.TOO_LARGE_PART: "a part of it is larger than this version reads.",
     ReadGap.TOO_MANY_PICTURES: "it holds more pictures than this version reads,"
     " so the rest were not read.",
     ReadGap.TOO_MUCH_METADATA: "it has more metadata than this version reads,"
@@ -569,8 +569,8 @@ READ_GAPS = {
     ReadGap.MISSING_PART: "it refers to a part that is not in the file.",
     ReadGap.UNREACHED_PART: "it has a part that nothing in the document leads to, such as a page"
     " left over from an earlier version.",
-    ReadGap.WORD_REVISIONS: "this version cannot look for tracked changes, comments and hidden"
-    " text in Word files yet.",
+    ReadGap.WORD_REVISIONS: "this version cannot look for tracked changes, comments, hidden text"
+    " and document settings in Word files yet.",
     ReadGap.BINARY_WORKBOOK: "its sheets are in Excel's binary form, which this version cannot"
     " read.",
     ReadGap.HIDDEN_PAGES: "it has hidden sheets or slides. Unhide them to see what they show.",

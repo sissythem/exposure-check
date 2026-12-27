@@ -1,6 +1,8 @@
 """What each part of an Office file is comes from its type and its relationships, not its name."""
 
 from collections.abc import Callable
+from dataclasses import replace
+from typing import Any
 
 import pytest
 from inspecting import found, gaps, is_clean, read, unknown
@@ -28,6 +30,8 @@ from office_files import (
     zip_file,
 )
 
+from exposure_check.adapters import zip_records
+from exposure_check.adapters.zip_reader import MAX_PART_BYTES
 from exposure_check.core.file_read import MetadataKind, ReadGap
 from exposure_check.core.file_type import FileType
 
@@ -118,7 +122,11 @@ def test_any_other_zip_stays_a_zip_and_is_not_inspected(entries: list[Entry]) ->
 
 @pytest.mark.parametrize(
     ("lost", "expected"),
-    [("[Content_Types].xml", None), ("_rels/.rels", ReadGap.DAMAGED), (WORKBOOK, None)],
+    [
+        ("[Content_Types].xml", None),
+        ("_rels/.rels", ReadGap.DAMAGED),
+        (WORKBOOK, ReadGap.MISSING_PART),
+    ],
 )
 def test_an_office_file_without_its_key_parts_is_never_clean(
     lost: str, expected: ReadGap | None
@@ -144,6 +152,40 @@ def test_a_damaged_key_part_leaves_a_gap(name: str) -> None:
     assert ReadGap.DAMAGED in gaps(zip_file(*entries))
 
 
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({"local": {"flags": 1}, "listed": {"flags": 1}}, ReadGap.ENCRYPTED_PART),
+        ({"local": {"method": 12}, "listed": {"method": 12}}, ReadGap.UNKNOWN_COMPRESSION),
+        ({"data": b"<!DOCTYPE a><a/>"}, ReadGap.REFUSED_XML),
+        ({"data": b" " * (MAX_PART_BYTES + 1)}, ReadGap.TOO_LARGE_PART),
+        (
+            {"data": b"<a>%s</a>" % b"".join(b"<b%d/>" % number for number in range(60_000))},
+            ReadGap.TOO_MUCH_METADATA,
+        ),
+    ],
+    ids=lambda value: value if isinstance(value, ReadGap) else "",
+)
+def test_what_hides_the_type_of_a_zip_is_a_gap(changes: dict[str, Any], expected: ReadGap) -> None:
+    types, *rest = excel().entries()
+
+    raw = zip_file(replace(types, **changes), *rest)
+
+    assert read(raw).file_type is FileType.ZIP
+    assert expected in gaps(raw)
+
+
+def test_a_list_that_was_cut_before_the_types_is_a_gap(monkeypatch: pytest.MonkeyPatch) -> None:
+    types, *rest = excel().entries()
+    monkeypatch.setattr(zip_records, "MAX_ENTRIES", len(rest))
+
+    assert gaps(zip_file(*rest, types)) == {ReadGap.TOO_MANY_PARTS}
+
+
+def test_a_damaged_mimetype_is_a_gap() -> None:
+    assert gaps(zip_file(Entry("mimetype", raw=b"\xff" * 9))) == {ReadGap.DAMAGED}
+
+
 # --- Following relationships ---
 
 
@@ -155,6 +197,7 @@ def test_a_damaged_key_part_leaves_a_gap(name: str) -> None:
         ("CUSTOM/Mine.xml", False),
         ("./custom/mine.xml", True),
         ("xl/../custom/mine.xml", True),
+        ("../custom/mine.xml", True),
         ("../../custom/mine.xml", True),
         ("custom/m%69ne.xml", True),
         ("custom\\mine.xml", True),
@@ -208,7 +251,7 @@ def test_a_relationship_to_a_part_that_is_not_there_is_a_gap_and_shows_where_it_
 
 
 def test_relationships_that_go_round_in_a_circle_are_followed_once() -> None:
-    package = excel().link(f"{OPEN_XML}worksheet", "/xl/workbook.xml", source=SHEET)
+    package = excel().link(f"{OPEN_XML}styles", "/xl/workbook.xml", source=SHEET)
 
     raw = package.link(f"{OPEN_XML}worksheet", "sheet1.xml", source=SHEET).build()
 
@@ -283,10 +326,61 @@ def test_a_part_is_read_when_only_the_relationship_says_so(content_type: str | N
     assert found(raw) == FOUND
 
 
-def test_custom_xml_is_told_by_its_relationship() -> None:
-    raw = excel().add("customXml/item1.xml", b"<a/>", by=f"{OPEN_XML}customXml").build()
+@pytest.mark.parametrize(
+    ("name", "by", "expected"),
+    [
+        ("customXml/item1.xml", f"{OPEN_XML}customXml", ReadGap.CUSTOM_XML),
+        ("xl/xmlMaps.xml", f"{OPEN_XML}xmlMaps", ReadGap.CUSTOM_XML),
+        (
+            "customUI/customUI14.xml",
+            f"{MICROSOFT}2007/relationships/ui/extensibility",
+            ReadGap.ADD_IN_DATA,
+        ),
+    ],
+)
+def test_a_part_that_only_its_relationship_tells_is_listed_and_not_named_as_well(
+    name: str, by: str, expected: ReadGap
+) -> None:
+    raw = excel().add(name, b"<a/>", by=by).build()
 
-    assert gaps(raw) == {ReadGap.CUSTOM_XML}
+    assert gaps(raw) == {expected}
+    assert unknown(raw) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "by"),
+    [
+        ("docProps/core.xml", f"{OPEN_XML}styles"),
+        ("docProps/app.xml", f"{OPEN_XML}presProps"),
+        ("docProps/custom.xml", f"{OPEN_XML}customXml"),
+        ("DocProps/Core.xml", f"{OPEN_XML}theme"),
+        (f"package/services/metadata/core-properties/{'0a' * 16}.psmdcp", f"{OPEN_XML}theme"),
+    ],
+)
+def test_a_part_that_only_its_name_tells_is_read(name: str, by: str) -> None:
+    package = excel().add(name, core(CREATOR), by=by)
+    package.defaults["psmdcp"] = "text/xml"
+
+    assert found(package.build()) == FOUND
+
+
+def test_a_picture_in_a_cell_is_content_and_its_file_is_listed() -> None:
+    package = excel().add(
+        "xl/richData/richValueRel.xml",
+        b"<a/>",
+        "application/vnd.ms-excel.richvaluerel+xml",
+        by=f"{MICROSOFT}2022/10/relationships/richValueRel",
+        source=WORKBOOK,
+    )
+
+    assert is_clean(package.build())
+
+
+@pytest.mark.parametrize("link_id", ["comments", "anysvml"])
+def test_the_identifiers_that_openpyxl_gives_are_nothing(link_id: str) -> None:
+    raw = excel().link(f"{OPEN_XML}styles", "/xl/workbook.xml", link_id=link_id).build()
+
+    assert is_clean(raw)
 
 
 def test_a_part_of_a_type_we_do_not_know_is_named_by_its_type() -> None:
@@ -295,6 +389,17 @@ def test_a_part_of_a_type_we_do_not_know_is_named_by_its_type() -> None:
     )
 
     assert unknown(raw.build()) == [(MetadataKind.PACKAGE, "application/x-quill+xml")]
+
+
+def test_a_part_we_know_nothing_about_is_named_by_its_type_and_what_leads_to_it() -> None:
+    address = "http://quornshire.example/quill"
+
+    raw = excel().add("xl/quill/one.xml", b"<a/>", "application/x-quill+xml", by=address).build()
+
+    assert unknown(raw) == [
+        (MetadataKind.PACKAGE, address),
+        (MetadataKind.PACKAGE, "application/x-quill+xml"),
+    ]
 
 
 def test_a_relationship_of_a_type_we_do_not_know_is_named() -> None:
@@ -314,7 +419,7 @@ def test_a_part_with_no_type_at_all_is_named() -> None:
 def test_a_part_we_call_content_is_named_when_no_program_gives_it_that_name() -> None:
     raw = excel().add(
         "xl/worksheets/Zebedee.xml",
-        b"<a/>",
+        xml("<x:worksheet/>"),
         f"{VND}spreadsheetml.worksheet+xml",
         by=f"{OPEN_XML}worksheet",
         source=WORKBOOK,
@@ -328,6 +433,39 @@ def test_a_part_that_is_listed_anyway_is_named_when_its_name_is_written_oddly(na
     raw = excel().add(name, b"a", "image/png", by=f"{OPEN_XML}image").build()
 
     assert unknown(raw) == [(MetadataKind.PART, name)]
+
+
+@pytest.mark.parametrize(
+    "name", ["/Zebedee Quorn/../xl/workbook.xml", "/xl/%77orkbook.xml", "xl/workbook.xml"]
+)
+@pytest.mark.parametrize("is_last", [True, False])
+def test_a_declaration_for_a_part_that_is_there_is_named_when_it_is_written_oddly(
+    name: str, is_last: bool
+) -> None:
+    package = excel()
+    main_type = f"{VND}spreadsheetml.sheet.main+xml"
+    package.overrides.insert(len(package.overrides) * is_last, (name, main_type))
+
+    assert unknown(package.build()) == [(MetadataKind.PART, name)]
+
+
+def test_a_declaration_in_other_capitals_than_the_part_is_nothing() -> None:
+    raw = excel().add("xl/media/mine.png", b"a", by=f"{OPEN_XML}image")
+    raw.overrides.append(("/xl/Media/Mine.png", "image/png"))
+
+    assert unknown(raw.build()) == []
+
+
+def test_a_part_of_a_word_file_is_named_when_no_program_gives_it_that_name() -> None:
+    raw = word().add(
+        "word/Zebedee.xml",
+        b"<a/>",
+        f"{VND}wordprocessingml.styles+xml",
+        by=f"{OPEN_XML}styles",
+        source=DOCUMENT,
+    )
+
+    assert unknown(raw.build()) == [(MetadataKind.PART, "word/Zebedee.xml")]
 
 
 def test_an_extension_that_a_part_uses_is_not_named_as_well() -> None:
@@ -406,9 +544,7 @@ def test_a_comment_in_the_content_types_is_a_finding() -> None:
     ],
 )
 def test_anything_more_in_the_relationships_is_named(old: str, new: str, expected: str) -> None:
-    package = excel().link(
-        f"{OPEN_XML}worksheet", "/xl/workbook.xml", mode="Internal", link_id="rId9"
-    )
+    package = excel().link(f"{OPEN_XML}styles", "/xl/workbook.xml", mode="Internal", link_id="rId9")
     name = "_rels/.rels"
     changed = [
         Entry(name, entry.data.decode().replace(old, new).encode()) if entry.name == name else entry

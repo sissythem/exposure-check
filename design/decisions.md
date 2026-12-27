@@ -1501,7 +1501,8 @@ Telling it from an old `.doc` needs a parser for OLE, and changes only the sente
 A strict table in the core gives each content type one of three meanings:
 
 - _read:_ the document properties, comments and comment authors;
-- _content:_ the text, sheets, slides and formatting that a reader of the document sees;
+- _content:_ the text, sheets, slides and formatting. That is the document itself, and not all of it
+  is in plain view: the overview lists what we know a reader could miss;
 - _listed:_ a part we recognise and do not read, with a sentence of its own.
 
 A content type that is not in the table is named with the unknown fields. So is a content part whose
@@ -1510,7 +1511,9 @@ leads to is listed too: an old slide can stay behind like that.
 
 **Why not fixed paths:** a relationship can point anywhere. A file could keep a decoy at
 `docProps/core.xml` and its real properties elsewhere. A part is read as properties when either its
-content type or a relationship says so, so both are read.
+content type or a relationship says so, so both are read. One with a usual name for properties is
+read whatever they say. Properties that are named, typed and linked as another part of the document
+are not found.
 
 **Listed where present:** pictures and other media, embedded files and objects, macros and controls,
 custom XML, printer settings, speaker notes, hidden sheets and slides, copies of data behind pivot
@@ -1522,8 +1525,15 @@ data from add-ins. Embedded files stay closed, as `design/overview.md` says. The
 link but a web or e-mail address in the text is reported: it is often a path with a user's name.
 That gives Word's template path, which the plan had in piece 9.
 
-**The workbook** (`xl/workbook.xml`) also names the folder it was last saved in and who reserved it.
-Both are reported.
+**A few fields in the workbook, its sheets and the presentation** are read too, and the rest of those
+parts is content. The workbook names the folder it was last saved in and who reserved it. Excel
+writes the name of the user into each scenario of a sheet, and an account's identifier into a range
+that some people may edit. A presentation has names for its sections. A sheet is read after
+everything else, so that a large one cannot use up the limit that the properties need.
+
+**Web and e-mail addresses are left out** because a document can have hundreds, and most are its
+sources. One can still name a person, as the address of a file in a personal OneDrive does. That is
+a known gap.
 
 **Not noticed:** hidden rows, columns, cells and names in Excel, and text that is the same colour as
 its background. They are content, and filters hide rows in many ordinary sheets.

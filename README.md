@@ -72,14 +72,18 @@ In Word, Excel and PowerPoint files, with or without macros:
 - the document properties, with those a user added;
 - the target of each link out of the file, such as a template's path, except web and e-mail addresses
   that the text links to;
-- the dates, comments and names of the parts inside the file.
+- the dates and comments of the parts inside the file, and the names of those parts that no program
+  gives by itself. A part that is listed as not checked is not named as well, unless its name is
+  written in an odd way.
 
-In Excel and PowerPoint, also the authors, dates and text of comments, and in Excel the folder the
-workbook was last saved in and who reserved it. The text, sheets and slides themselves are not
-looked at. These parts are listed as not checked where a file has them:
+In Excel and PowerPoint, also the authors, dates and text of comments. In Excel, also the folder the
+workbook was last saved in, who reserved it, who made a scenario, which accounts may edit a range,
+and notes on a defined name. In PowerPoint, also the names of sections and custom shows. The rest of
+the text, sheets and slides is not looked at. These parts are listed as not checked where a file has
+them:
 
-- in every Word file, tracked changes, comments and hidden text. So no Word file gives exit code 0
-  yet;
+- in every Word file, tracked changes, comments, hidden text and document settings, such as the
+  source of a mail merge. So no Word file gives exit code 0 yet;
 - pictures and other media, embedded files, macros, custom XML, printer settings, speaker notes, and
   data from add-ins;
 - hidden sheets and slides, copies of the data behind pivot tables, data connections, and the

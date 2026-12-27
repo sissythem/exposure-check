@@ -157,7 +157,7 @@ flowchart LR
   they saw and did not read. The image inspector finds every block of metadata itself, because an
   image library leaves out what it does not need to show the picture. The Office inspector walks the
   ZIP itself for the same reason. It goes through every part and asks a table in the core whether the
-  part is read, is content that the reader sees, or is listed as not checked.
+  part is read, is content of the document, or is listed as not checked.
 - **The draft reader** splits the draft at paragraphs into chunks that fit the model's context,
   each overlapping the one before by a paragraph (or a line, or a sentence, where paragraphs are
   long). It sends each one wrapped in `<draft>` tags with
@@ -224,20 +224,29 @@ before the run.
     as a palette or a histogram;
   - an address in XMP that is declared and then not used;
   - anything hidden in the pixels or in their compressed data.
-- **Some parts of Office files are named, not read:** tracked changes, comments and hidden text in
-  Word, until piece 9 of the plan, and the parts that the README lists. The report lists each as not
-  checked. A part we call content is not unpacked, so its text, its checksum and anything after its
-  compressed data go unread.
+- **Some parts of Office files are named, not read:** tracked changes, comments, hidden text and
+  document settings, such as the source of a mail merge, in Word, until piece 9 of the plan, and the
+  parts that the README lists. The report lists each as not checked. Of the workbook, its sheets and
+  the presentation only a few fields are read. Any other part we call content is not unpacked, so
+  its text, its checksum and anything after its compressed data go unread.
 - **Some data in Office files is not noticed,** and a file with it can still exit with code 0:
   - hidden rows, columns, cells and names in Excel, slides or sheets that a relationship leads to and
     that the presentation or workbook does not list, and text in the colour of its background;
+  - shapes that are hidden in the Selection Pane, in all three formats;
+  - headers and footers, the prompts of data validation, what a filter was set to, and the names that
+    macros use for the workbook and its sheets, in Excel;
+  - the address behind a web or e-mail link, and the tip it shows. The reader sees only the text of
+    the link, and the address of a file in a personal OneDrive or SharePoint holds the name of the
+    account;
+  - the names of themes and layouts, which can name an organisation;
   - text in content where no program would put it, such as an attribute of a sheet that Excel ignores;
-  - the name and the alternative text of a picture, shape or chart, which can hold the path of the
-    picture's file. A file with a picture is listed as not checked, but the report does not name this;
+  - the name of a picture, shape, chart or control, and the alternative text of a picture, shape or
+    chart, which can hold the path of the picture's file. A file with a picture is listed as not
+    checked, but the report does not name this;
   - the ZIP's own numbers: the system it was made on, file permissions, versions, and the flags that
     say how it was compressed;
-  - a number that means something in a field for a count, and an address in XML that is declared and
-    then not used.
+  - a number that means something in a field for a count, and in XML the prefixes and an address that
+    is declared and then not used.
 - **No image or audio understanding.** Faces, reflections, landmarks, screen contents and voices
   are not checked.
 - **Printer dots need a good scan, DEDA, and the journalist to say which images are scans.**
@@ -282,9 +291,10 @@ files have one so far: the report lists any other file as not checked. The other
 later pieces.
 
 The Office inspector (piece 8, `adapters/office.py`) reads document properties, comments in Excel and
-PowerPoint, and links out of the file. `zip_reader.py` accounts for every byte of the ZIP,
-`office_package.py` follows the relationships between its parts, `core/office_parts.py` says what
-each part is, and `core/office_fields.py` what each field gives away.
+PowerPoint, links out of the file, and a few fields of the workbook, its sheets and the presentation.
+`zip_reader.py` accounts for every byte of the ZIP, `office_package.py` follows the relationships
+between its parts, `core/office_parts.py` says what each part is, `core/office_names.py` which names
+programs give to parts, and `core/office_fields.py` what each field gives away.
 
 `dev eval-draft` (piece 4) scores the draft read on the invented drafts in `evals/` against gates
 set before any held-back run. None of the four small models tried passes: the best finds 68% of the

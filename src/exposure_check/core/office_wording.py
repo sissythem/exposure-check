@@ -44,8 +44,8 @@ def office_gap_text(reason: ZipGap | DocumentGap | AttachedGap) -> str:
     match reason:
         case ReadGap.WORD_REVISIONS:
             text = (
-                "this version cannot look for tracked changes, comments and hidden text"
-                " in Word files yet."
+                "this version cannot look for tracked changes, comments, hidden text"
+                " and document settings in Word files yet."
             )
         case ReadGap.BINARY_WORKBOOK:
             text = "its sheets are in Excel's binary form, which this version cannot read."
@@ -145,6 +145,8 @@ type OfficeKind = Literal[
     MetadataKind.CUSTOM_PROPERTY,
     MetadataKind.COMMENT,
     MetadataKind.WORKBOOK,
+    MetadataKind.SHEET,
+    MetadataKind.PRESENTATION,
     MetadataKind.LINK,
     MetadataKind.PART,
     MetadataKind.PACKAGE,
@@ -162,6 +164,10 @@ def office_kind_name(kind: OfficeKind) -> str:
             name = "Comment"
         case MetadataKind.WORKBOOK:
             name = "Workbook"
+        case MetadataKind.SHEET:
+            name = "Sheet"
+        case MetadataKind.PRESENTATION:
+            name = "Presentation"
         case MetadataKind.LINK:
             name = "Link"
         case MetadataKind.PART:

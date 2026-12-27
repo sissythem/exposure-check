@@ -13,13 +13,16 @@ from inspecting import found, gaps, is_clean, read, unknown
 from office_files import (
     A_DATE,
     A_TIME,
+    OPEN_XML,
     OWNER,
     SHEET,
+    WORKBOOK,
     Entry,
     deflated,
     descriptor,
     excel,
     with_core,
+    xml,
     zip_file,
 )
 
@@ -118,6 +121,15 @@ def test_an_end_record_is_the_last_one_whose_comment_runs_to_the_end() -> None:
     assert len(found(raw)["free_text"]) == 1
 
 
+def test_an_end_record_in_the_comment_with_bytes_after_it_is_part_of_the_comment() -> None:
+    false_end = struct.pack("<4s4H2LH", b"PK\5\6", 0, 0, 0, 0, 0, 0, 0)
+
+    raw = zip_file(*excel().entries(), comment=false_end + NAME)
+
+    assert read(raw).file_type is FileType.EXCEL
+    assert gaps(raw) == set()
+
+
 def test_bytes_after_data_that_ends_with_a_step_are_a_gap() -> None:
     length = 65_536 - 10 - len(_long_property(0))
     data = _long_property(length)
@@ -188,9 +200,13 @@ def test_how_hard_a_program_compressed_does_not_matter() -> None:
     assert gaps(zip_file(*_entries(local={"flags": 0x6}))) == set()
 
 
+def _count(number: int) -> dict[str, int]:
+    return {"count_here": number, "count": number}
+
+
 @pytest.mark.parametrize(
     "end",
-    [{"disk": 1}, {"count": 4}, {"count": 90}],
+    [{"disk": 1}, {"first_disk": 1}, {"count_here": 4}, _count(4), _count(90)],
     ids=str,
 )
 def test_an_end_record_that_does_not_fit_the_list_is_a_gap(end: Mapping[str, int]) -> None:
@@ -209,6 +225,16 @@ def test_a_list_with_another_length_than_it_says_never_gives_a_clean_file(change
     assert not is_clean(zip_file(*excel().entries(), end={"size": max(length + change, 0)}))
 
 
+def test_the_number_of_a_disk_can_be_in_the_zip64_field() -> None:
+    def with_disk(number: int) -> bytes:
+        extra = _extra(1, struct.pack("<L", number))
+        return zip_file(*_entries(listed={"disk": 0xFFFF, "extra": extra}))
+
+    assert gaps(with_disk(0)) == set()
+    assert unknown(with_disk(0)) == []
+    assert gaps(with_disk(1)) == {ReadGap.PARTS_DISAGREE}
+
+
 def test_two_parts_that_share_bytes_are_a_gap() -> None:
     first, *rest = excel().entries()
     inner = Entry("xl/theme/theme1.xml", b"<a/>")
@@ -222,12 +248,15 @@ def test_two_parts_that_share_bytes_are_a_gap() -> None:
 
 
 def test_a_stored_part_with_two_sizes_is_a_gap() -> None:
-    # A sheet is not unpacked, so its sizes are all there is to go by.
+    # Content is not unpacked, so its sizes are all there is to go by.
+    styles = "xl/styles.xml"
+    package = excel().add(styles, b"<a/>", by=f"{OPEN_XML}styles", source=WORKBOOK)
     entries = [
-        replace(entry, is_packed=False, **_same(size=3)) if entry.name == SHEET else entry
-        for entry in excel().entries()
+        replace(entry, is_packed=False, **_same(size=3)) if entry.name == styles else entry
+        for entry in package.entries()
     ]
 
+    assert gaps(package.build()) == set()
     assert gaps(zip_file(*entries)) == {ReadGap.PARTS_DISAGREE}
 
 
@@ -256,6 +285,15 @@ def test_sizes_that_follow_the_data_are_accounted_for(
 
     assert gaps(raw) == set()
     assert found(raw)["person"] == [("dc:creator", OWNER)]
+
+
+@pytest.mark.parametrize("name", ["crc", "packed_size", "size"])
+def test_a_header_in_front_of_streamed_data_may_be_empty_but_not_wrong(name: str) -> None:
+    after = descriptor(_core_data())
+
+    raw = zip_file(*_entries(local=UNKNOWN_YET | {name: 1}, listed=STREAMED, after=after))
+
+    assert gaps(raw) == {ReadGap.PARTS_DISAGREE}
 
 
 @pytest.mark.parametrize("position", [4, 8, 12], ids=["CRC", "compressed size", "size"])
@@ -334,6 +372,7 @@ def test_a_second_zip64_field_is_named() -> None:
     [
         pytest.param(_extra(0x5455, b"\1" + b"\0" * 4), "extra 0x5455", id="a time stamp"),
         pytest.param(_extra(0x0001, NAME), "extra 0x0001", id="ZIP64 that nothing asks for"),
+        pytest.param(_extra(0x0001, b"Zebedee!"), "extra 0x0001", id="ZIP64 of the right length"),
         pytest.param(_extra(0xA220, NAME), "extra 0xa220", id="room to grow, without its mark"),
         pytest.param(_extra(0xA220, b"Z\0\2\0\0\0"), "extra 0xa220", id="another mark"),
         pytest.param(
@@ -365,6 +404,10 @@ def test_the_date_of_a_part_is_a_finding_from_either_record(record: str) -> None
     assert found(raw)["time"] == [("date", "2026-12-24 09:41:06")]
 
 
+def test_a_part_with_no_date_at_all_has_nothing_to_report() -> None:
+    assert "time" not in found(zip_file(*_entries(listed={"date": 0}, local={"date": 0})))
+
+
 def test_comments_of_the_zip_and_of_a_part_are_findings() -> None:
     raw = zip_file(*_entries(listed={"comment": b"Ask Mabel"}), comment=b"From Quornshire")
 
@@ -388,6 +431,14 @@ def test_two_names_that_mean_one_part_are_a_gap_and_both_are_read(name: str) -> 
 
     assert ReadGap.REPEATED_PART in gaps(raw)
     assert found(raw)["person"] == [("dc:creator", OWNER), ("dc:creator", "Mabel Tansy")]
+
+
+def test_only_ascii_letters_mean_the_same_in_capitals() -> None:
+    # The sign for kelvin is a "k" in lower case.
+    raw = zip_file(*excel().entries(), Entry("xl/wor\u212abook.xml", b"<a/>"))
+
+    assert gaps(raw) == {ReadGap.UNREACHED_PART}
+    assert unknown(raw) == [(MetadataKind.PART, "xl/wor\u212abook.xml")]
 
 
 @pytest.mark.parametrize(
@@ -421,6 +472,7 @@ def test_a_folder_is_nothing_when_it_holds_a_part_and_has_no_data() -> None:
     assert unknown(zip_file(*entries, Entry("Zebedee Quorn/"))) == [
         (MetadataKind.PART, "Zebedee Quorn/")
     ]
+    assert unknown(zip_file(*entries, Entry("./xl/"))) == [(MetadataKind.PART, "./xl/")]
     assert unknown(zip_file(*entries, Entry("xl/", NAME))) == [(MetadataKind.PART, "xl/")]
     assert gaps(zip_file(*entries, Entry("xl/", raw=deflated(b"") + NAME))) == {
         ReadGap.UNLISTED_DATA
@@ -468,6 +520,12 @@ def test_a_part_that_cannot_be_unpacked_is_a_gap_and_the_type_is_still_told(
     assert expected in gaps(raw)
 
 
+def test_an_encrypted_part_is_not_taken_for_a_damaged_one() -> None:
+    raw = zip_file(*_entries(raw=b"\xff" * 40, **_same(flags=0x1)))
+
+    assert gaps(raw) == {ReadGap.ENCRYPTED_PART}
+
+
 def test_a_file_cut_at_any_byte_is_never_clean_and_never_fails() -> None:
     raw = zip_file(*excel().entries(), has_64=True)
 
@@ -508,13 +566,25 @@ def test_the_limit_on_a_part_counts_what_comes_out_and_not_what_the_file_says(
 
 def test_the_limit_on_all_parts_together_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     entries = _entries()
-    read_in_full = [entry for entry in entries if "sheet" not in str(entry.name)]
-    total = sum(len(entry.data) for entry in read_in_full)
+    total = sum(len(entry.data) for entry in entries)
 
     monkeypatch.setattr(zip_reader, "MAX_BYTES_IN_ALL", total)
     assert gaps(zip_file(*entries)) == set()
     monkeypatch.setattr(zip_reader, "MAX_BYTES_IN_ALL", total - 1)
     assert gaps(zip_file(*entries)) == {ReadGap.TOO_LARGE_PART}
+
+
+def test_sheets_do_not_use_up_the_limit_that_the_properties_need(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    package = excel()
+    # Before the properties in the file, and by itself as long as the limit.
+    package.parts[SHEET] = xml(f"<x:worksheet>{' ' * 20_000}</x:worksheet>")
+    with_core(package, CREATOR)
+    monkeypatch.setattr(zip_reader, "MAX_BYTES_IN_ALL", 20_000)
+
+    assert gaps(package.build()) == {ReadGap.TOO_LARGE_PART}
+    assert found(package.build())["person"] == [("dc:creator", OWNER)]
 
 
 def test_the_limit_on_the_number_of_parts_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:

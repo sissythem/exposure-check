@@ -46,6 +46,8 @@ class MetadataKind(StrEnum):
     CUSTOM_PROPERTY = "custom_property"
     COMMENT = "comment"
     WORKBOOK = "workbook"
+    SHEET = "sheet"
+    PRESENTATION = "presentation"
     LINK = "link"
     PART = "part"
     PACKAGE = "package"
