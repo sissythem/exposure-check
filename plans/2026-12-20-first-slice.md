@@ -107,7 +107,9 @@ Each piece is one pull request that leaves `main` working and adds an invented e
    not checked.
 
 9. **Word revisions.** Tracked changes with authors, deleted text, comments, `people.xml`, hidden
-   text, template path; embedded objects listed as not checked.
+   text; from the document settings, the sources of a mail merge, document variables and the
+   numbers of editing sessions (rsids); embedded objects listed as not checked. The template path
+   came with piece 8.
    **Done when:** an invented `.docx` shows each item.
 
 10. **PDF metadata.** Document information, XMP with its edit history, annotation authors,
@@ -154,8 +156,8 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | 4b. The default model         | planned   |     |
 | 5. Report and command line    | done      | #8  |
 | 6. Worker processes           | done      | #9  |
-| 7. Images                     | in review | #10 |
-| 8. Office properties          | planned   |     |
+| 7. Images                     | done      | #10 |
+| 8. Office properties          | in review | #13 |
 | 9. Word revisions             | planned   |     |
 | 10. PDF metadata              | planned   |     |
 | 11. PDF saved more than once  | planned   |     |

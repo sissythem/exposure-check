@@ -12,9 +12,6 @@ import re
 from collections.abc import Iterator, Mapping
 from typing import Final
 
-from defusedxml import DefusedXmlException
-from defusedxml.ElementTree import DefusedXMLParser, ParseError
-
 from exposure_check.adapters.image_blocks import (
     Block,
     JpegBlock,
@@ -22,6 +19,7 @@ from exposure_check.adapters.image_blocks import (
     reader_of,
 )
 from exposure_check.adapters.jpeg_blocks import jpeg_size
+from exposure_check.adapters.xml_reader import XmlProblem, XmlTarget, parse_xml, short_name
 from exposure_check.core.file_read import (
     MetadataKind,
     Observation,
@@ -32,8 +30,6 @@ from exposure_check.core.file_read import (
 
 # Parsing takes several times the memory and about a quarter of a second for each MiB.
 MAX_XMP_BYTES: Final = 4 * 1024 * 1024
-# The parser writes the whole address in front of every name, so a long one takes gigabytes.
-_MAX_ADDRESS_LENGTH: Final = 300
 
 # What Adobe asks for around the block. Anything more in it is text like any other.
 _PLAIN_MARKER: Final = re.compile(
@@ -104,18 +100,15 @@ def _without_padding(data: bytes) -> bytes:
 def _parse(data: bytes, properties: _Properties) -> ReadGap | None:
     if not data:
         return None
-    parser = DefusedXMLParser(target=properties, forbid_dtd=True)
-    try:
-        parser.feed(data)
-        parser.close()
-    except DefusedXmlException:
-        return ReadGap.REFUSED_XMP
-    except _LongAddressError:
-        return ReadGap.TOO_LARGE_PART
-    # ValueError and LookupError: an encoding the parser does not take or know.
-    except ParseError, ValueError, LookupError:
-        return ReadGap.DAMAGED
-    return None
+    match parse_xml([data], properties):
+        case XmlProblem.DOCUMENT_TYPE:
+            return ReadGap.REFUSED_XMP
+        case XmlProblem.TOO_LARGE:
+            return ReadGap.TOO_LARGE_PART
+        case XmlProblem.DAMAGED:
+            return ReadGap.DAMAGED
+        case None:
+            return None
 
 
 def _meaning(name: str, text: str) -> Iterator[Block]:
@@ -135,11 +128,7 @@ def _meaning(name: str, text: str) -> Iterator[Block]:
         yield Observation(MetadataKind.XMP, name, text_value(text))
 
 
-class _LongAddressError(Exception):
-    """A namespace has an address that is too long to go in front of every name."""
-
-
-class _Properties:
+class _Properties(XmlTarget):
     """Takes what the parser meets, and keeps each text with the name of its property.
 
     A property without a text of its own is kept once, as an empty one: the
@@ -152,18 +141,14 @@ class _Properties:
         self._open: list[tuple[str, list[str]]] = []
         self._empty: set[str] = set()
 
-    def start_ns(self, _prefix: str, address: str, /) -> None:
-        if len(address) > _MAX_ADDRESS_LENGTH:
-            raise _LongAddressError
-
     def start(self, tag: str, attributes: dict[str, str], /) -> None:
-        name = _name(tag)
+        name = short_name(tag, PREFIXES)
         if name.startswith("rdf:") and self._open:
             # RDF's own elements wrap a property's value: lists, structures, qualifiers.
             name = self._open[-1][0]
         self._open.append((name, []))
         for attribute, value in attributes.items():
-            attribute_name = _name(attribute)
+            attribute_name = short_name(attribute, PREFIXES)
             is_default_language = (attribute_name, value) == ("xml:lang", "x-default")
             if not is_default_language:
                 self._keep(name if attribute_name in _VALUES else attribute_name, value)
@@ -182,21 +167,9 @@ class _Properties:
         if target != "xpacket" or not _PLAIN_MARKER.fullmatch((text or "").strip()):
             self._keep("instruction", f"{target} {text or ''}")
 
-    def close(self) -> None:
-        pass
-
     def _keep(self, name: str, text: str) -> None:
         if text.strip("\0 \t\r\n"):
             self.found.append((name, text))
         elif name not in self._empty:
             self._empty.add(name)
             self.found.append((name, ""))
-
-
-def _name(tag: str) -> str:
-    """`{address}name` with our prefix for the address, or as it is when we have none."""
-    address, separator, name = tag.removeprefix("{").rpartition("}")
-    if not separator:
-        return tag
-    prefix = PREFIXES.get(address)
-    return tag if prefix is None else f"{prefix}:{name}"

@@ -11,6 +11,7 @@ from exposure_check.core.draft import MAX_PROPOSALS, ModelErrorReason
 from exposure_check.core.draft_read import NotCheckedReason, RefusalReason
 from exposure_check.core.file_read import MetadataKind, ReadGap
 from exposure_check.core.file_type import FileType
+from exposure_check.core.office_wording import office_gap_text, office_kind_name
 from exposure_check.core.report import (
     MAX_DRAFT_BYTES,
     READ_TIMEOUT_SECONDS,
@@ -44,7 +45,17 @@ def file_type_name(file_type: FileType) -> str:
         case FileType.PDF:
             name = "PDF"
         case FileType.ZIP:
-            name = "ZIP-based file, as Office files are"
+            name = "ZIP-based file"
+        case FileType.WORD:
+            name = "Word file"
+        case FileType.EXCEL:
+            name = "Excel file"
+        case FileType.POWERPOINT:
+            name = "PowerPoint file"
+        case FileType.OPEN_DOCUMENT:
+            name = "OpenDocument file"
+        case FileType.OLE:
+            name = "Office file with a password, or in the older format (.doc, .xls, .ppt)"
         case _:
             assert_never(file_type)
     return name
@@ -140,7 +151,7 @@ def _read_gap_text(reason: ReadGap) -> str:
     # One return, so the table stays one exhaustive match.
     match reason:
         case ReadGap.DAMAGED:
-            text = "the image is damaged or ends early, so some of its metadata could not be read."
+            text = "it is damaged or ends early, so some of its metadata could not be read."
         case ReadGap.MAKER_NOTES:
             text = "it has notes in the camera maker's own format, which this version cannot read."
         case ReadGap.PHOTOSHOP_DATA:
@@ -163,7 +174,7 @@ def _read_gap_text(reason: ReadGap) -> str:
         case ReadGap.UNUSED_DATA:
             text = "its EXIF holds data that no field points to, which this version cannot read."
         case _:
-            assert_never(reason)
+            text = office_gap_text(reason)
     return text
 
 
@@ -172,7 +183,7 @@ def _limit_text(
 ) -> str:
     match reason:
         case ReadGap.TOO_LARGE_PART:
-            return "a part of its metadata is larger than this version reads."
+            return "a part of it is larger than this version reads."
         case ReadGap.TOO_MANY_PICTURES:
             return "it holds more pictures than this version reads, so the rest were not read."
         case ReadGap.TOO_MUCH_METADATA:
@@ -201,7 +212,7 @@ def metadata_kind_name(kind: MetadataKind) -> str:
         case MetadataKind.PREVIEW:
             name = ""
         case _:
-            assert_never(kind)
+            name = office_kind_name(kind)
     return name
 
 

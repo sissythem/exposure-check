@@ -29,7 +29,7 @@ examples/photo.jpg (JPEG image)
   Found: Gives a date, a time or a time zone.
     EXIF DateTime: "2026:12:24 10:15:00"
     EXIF DateTimeOriginal: "2026:12:24 09:41:07"
-  Found: Holds another picture, which can show the image as it was before it was cropped or blurred.
+  Found: Holds another picture, which can show the image or page as it was before it was cropped, blurred or edited.
     Thumbnail in EXIF: 40 by 30 pixels
 
 A run with no findings is not a clearance: these files and this text may still expose a source.
@@ -39,6 +39,51 @@ A photo straight from a camera usually exits with code 3. It also has parts this
 read, such as the camera maker's own notes, and the report lists each of them as not checked.
 
 `uv run --locked python tests/adapters/image_files.py examples/photo.jpg` makes the picture again.
+
+## The properties and comments of an Excel file
+
+```sh
+uv run --locked exposure-check examples/memo.xlsx
+```
+
+`memo.xlsx` is a small workbook of invented costs, with what Excel leaves in one. It has one comment
+of the old kind and one threaded comment, and a hidden sheet. It exits with code 3, because something
+was found and the hidden sheet was not checked:
+
+```text
+examples/memo.xlsx (Excel file)
+  Found: Names or describes a person or an organisation.
+    Workbook x:fileSharing@userName: "Zebedee Quorn"
+    Comment x:author: "Zebedee Quorn"
+    Comment tc:person@displayName: "Zebedee Quorn"
+    Property dc:creator: "Zebedee Quorn"
+    Property cp:lastModifiedBy: "Mabel Tansy"
+    Property ep:Company: "Quornshire Bridges Office"
+  Found: Gives a way to reach someone, such as an address, a telephone number or a website.
+    Comment tc:person@userId: "zebedee@quornshire.example"
+  Found: Names the software that made or changed the file.
+    Property ep:Application: "Microsoft Excel"
+    Property ep:AppVersion: "16.0300"
+  Found: Gives a date, a time or a time zone.
+    Comment tc:threadedComment@dT: "2026-12-24T09:41:07.12"
+    Property dcterms:created: "2026-12-21T16:05:00Z"
+  Found: Gives an identifier that can link this file to a person, to other copies of it or to the file it was made from.
+    Comment tc:threadedComment@personId: "{0A0A0A0A-1B1B-4C4C-8D8D-0123456789AB}"
+    Comment tc:person@id: "{0A0A0A0A-1B1B-4C4C-8D8D-0123456789AB}"
+  Found: Gives the name or folder of a file, which can hold a person's or a project's name.
+    Workbook x15ac:absPath@url: "C:\\Users\\zquorn\\Bridge inquiry\\"
+  Found: Holds text that a person or a program added.
+    Comment x:rFont@val: "Tahoma"
+    Comment x:text: "Zebedee Quorn:\nAsk Mabel in Quornshire."
+    Comment tc:text: "Leave this row out."
+    Property dc:title: "Bridge costs"
+    Custom property "Case number": "QB-0001"
+  Not checked: it has hidden sheets or slides. Unhide them to see what they show.
+
+A run with no findings is not a clearance: these files and this text may still expose a source.
+```
+
+`uv run --locked python tests/adapters/office_files.py examples/memo.xlsx` makes the workbook again.
 
 ## The report
 

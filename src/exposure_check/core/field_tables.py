@@ -14,8 +14,9 @@ from types import MappingProxyType
 from typing import Final
 
 from exposure_check.core.camera_raw_table import CAMERA_RAW
-from exposure_check.core.field_table import FieldTable, FileCategoryKey, table
+from exposure_check.core.field_table import FieldTable, FileCategoryKey, table, words
 from exposure_check.core.file_read import GPS_POSITION, MetadataKind, PreviewPlace
+from exposure_check.core.office_fields import OFFICE_FIELDS
 
 _K = FileCategoryKey
 
@@ -304,17 +305,14 @@ FIELDS: Final[Mapping[MetadataKind, Mapping[str, FileCategoryKey | None]]] = Map
         # No field: a chunk we do not read ourselves is unknown.
         MetadataKind.WEBP: MappingProxyType({}),
         MetadataKind.PREVIEW: MappingProxyType(dict.fromkeys(PreviewPlace, _K.PREVIEW)),
+        **{kind: MappingProxyType(fields) for kind, fields in OFFICE_FIELDS.items()},
     }
 )
 
 
-def _words(text: str) -> frozenset[str]:
-    return frozenset(text.split())
-
-
 # Every word a harmless field may hold, in lower case, next to numbers. A text
 # with any other word is not the setting the field is for.
-SETTING_WORDS: Final = _words(
+SETTING_WORDS: Final = words(
     # EXIF's one-letter codes, and the names of its interoperability rules.
     "a k m n r t v exif ver thm"
     # XMP's truth values, RDF's notation, units, and the types of file.
@@ -336,7 +334,7 @@ SETTING_WORDS: Final = _words(
 
 # Harmless fields whose value can be data, or a list too long to show. Any other
 # is given as data only when it is a few bytes, such as a code.
-DATA_FIELDS: Final = _words(
+DATA_FIELDS: Final = words(
     "BitsPerSample MinSampleValue MaxSampleValue SampleFormat SMinSampleValue SMaxSampleValue"
     " ExtraSamples StripOffsets StripByteCounts TileOffsets TileByteCounts FreeOffsets"
     " FreeByteCounts GrayResponseCurve TransferFunction TransferRange ColorMap JpegQTables"

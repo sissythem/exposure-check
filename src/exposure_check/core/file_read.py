@@ -42,6 +42,16 @@ class MetadataKind(StrEnum):
     PNG = "png"
     WEBP = "webp"
     PREVIEW = "preview"
+    OFFICE_PROPERTY = "office_property"
+    CUSTOM_PROPERTY = "custom_property"
+    COMMENT = "comment"
+    WORKBOOK = "workbook"
+    SHEET = "sheet"
+    PRESENTATION = "presentation"
+    LINK = "link"
+    PART = "part"
+    PACKAGE = "package"
+    ZIP = "zip"
 
 
 class PreviewPlace(StrEnum):
@@ -52,6 +62,7 @@ class PreviewPlace(StrEnum):
     XMP = "Thumbnail in XMP"
     TIFF = "Another picture in TIFF"
     AFTER_THE_FIRST = "Picture after the first"
+    DOCUMENT = "Preview of the document"
 
 
 # The one field of `MetadataKind.GPS`: latitude and longitude in decimal degrees.
@@ -109,6 +120,32 @@ class ReadGap(StrEnum):
     TOO_MUCH_METADATA = "too_much_metadata"
     DATA_AFTER_END = "data_after_end"
     UNUSED_DATA = "unused_data"
+    # How a ZIP is put together.
+    UNLISTED_DATA = "unlisted_data"
+    PARTS_DISAGREE = "parts_disagree"
+    REPEATED_PART = "repeated_part"
+    ENCRYPTED_PART = "encrypted_part"
+    UNKNOWN_COMPRESSION = "unknown_compression"
+    TOO_MANY_PARTS = "too_many_parts"
+    # What an Office file holds.
+    REFUSED_XML = "refused_xml"
+    MISSING_PART = "missing_part"
+    UNREACHED_PART = "unreached_part"
+    WORD_REVISIONS = "word_revisions"
+    BINARY_WORKBOOK = "binary_workbook"
+    HIDDEN_PAGES = "hidden_pages"
+    SPEAKER_NOTES = "speaker_notes"
+    MEDIA = "media"
+    EMBEDDED_FILES = "embedded_files"
+    MACROS = "macros"
+    CUSTOM_XML = "custom_xml"
+    ADD_IN_DATA = "add_in_data"
+    COPIED_DATA = "copied_data"
+    DATA_CONNECTIONS = "data_connections"
+    SHARED_HISTORY = "shared_history"
+    PRINTER_SETTINGS = "printer_settings"
+    SIGNATURES = "signatures"
+    SENSITIVITY_LABELS = "sensitivity_labels"
 
 
 @dataclass(frozen=True, slots=True)

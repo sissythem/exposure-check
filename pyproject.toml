@@ -101,12 +101,15 @@ ban-relative-imports = "all"
 include = ["."]
 pythonVersion = "3.14"
 typeCheckingMode = "strict"
+extraPaths = ["src", "tests/adapters"]
 # Only `# pyright: ignore[rule]` silences an error, never a bare `# type: ignore`.
 enableTypeIgnoreComments = false
 reportUnnecessaryTypeIgnoreComment = "error"
 
 [tool.pytest]
 testpaths = ["tests"]
+# So that a test of the command can use the files that are built there.
+pythonpath = ["tests/adapters"]
 # --disable-socket fails a test that opens a socket; tests/conftest.py keeps
 # sockets off between tests and while tests are collected too.
 addopts = ["--disable-socket", "-ra"]
@@ -163,8 +166,15 @@ forbidden_modules = [
     "exposure_check.adapters.image_blocks",
     "exposure_check.adapters.images",
     "exposure_check.adapters.jpeg_blocks",
+    "exposure_check.adapters.office",
+    "exposure_check.adapters.office_package",
+    "exposure_check.adapters.office_xml",
     "exposure_check.adapters.tiff_directories",
     "exposure_check.adapters.worker",
+    "exposure_check.adapters.xml_reader",
     "exposure_check.adapters.xmp",
+    "exposure_check.adapters.zip_reader",
+    "exposure_check.adapters.zip_records",
     "PIL",
+    "zipfile",
 ]

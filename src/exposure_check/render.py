@@ -48,8 +48,8 @@ _UNSEEN_CHARACTERS: Final = frozenset(
 ) | {chr(code) for code in (*range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))}
 
 
-# A name without spaces or commas, such as `dc:creator` or `{http://example.org/}Tag`.
-_PLAIN_NAME: Final = re.compile(r"[A-Za-z0-9_.:/#{}?=&%~+-]+")
+# A name without spaces or commas, such as `dc:creator`, `x:ext@uri` or `{http://example.org/}Tag`.
+_PLAIN_NAME: Final = re.compile(r"[A-Za-z0-9_.:/#{}?=&%~+@-]+")
 
 
 # Enough blanks push what follows them to the start of a line on the screen,

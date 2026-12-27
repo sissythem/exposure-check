@@ -1444,3 +1444,138 @@ outlived the kill).
 
 **Cost:** a pull request can merge with no macOS check. The warning names that, and the next run on
 `main` usually gets a runner.
+
+## 2026-12-27: our own code walks the ZIP, and accounts for every byte
+
+**Chosen:** `adapters/zip_reader.py` reads the ZIP's directory and entries itself, and unpacks with
+`zlib`. `zipfile` is not used. This narrows "Office files read as zipped XML", which named it.
+
+**Why:** we tried `zipfile` (Python 3.14.10) on ZIPs made for the purpose. It says nothing when:
+
+- there is data before, between or after the entries, or a whole second ZIP before the first;
+- an entry is in the file but not in the directory at its end;
+- an entry's own header gives another compression method than the directory does;
+- a compressed entry unpacks to more than its stated size.
+
+It also reads the whole directory into objects before any limit of ours could apply. With each of
+these checked by us, only the unpacking would be left for it to do.
+
+**What is compared:** the entries must follow each other from the first byte to the directory, and
+the directory must run up to the end record. Bytes left over are listed as not checked, and so is a
+name, method, size or checksum that differs between an entry and the directory. Two entries with one
+name, in any mix of capitals, are both read, and that is listed too: programs differ in which one
+they open.
+
+**What a ZIP itself can give away:** the comments of the file and of its entries are free text. Entry
+dates are reported, except 1 January 1980, which Microsoft Office writes. An extra field is named as
+unknown, except ZIP64 sizes and the padding that Office leaves. The system number and the file
+permissions are not reported (`design/overview.md`, known gaps).
+
+**Not read:** an encrypted entry, or a compression method other than stored and deflate, the two the
+packaging standard (ISO/IEC 29500-2) allows. Each is listed.
+
+## 2026-12-27: an Office file's type comes from its relationships and content types
+
+**Chosen:** the package's relationships name the main part, and `[Content_Types].xml` gives its
+type. That decides between Word, Excel and PowerPoint. The names of the file and its parts are not
+used. The addresses are those in ISO/IEC 29500 and in the Open XML SDK's data files.
+
+| The file is | What the report says |
+| --- | --- |
+| A document, template, slide show or add-in, with or without macros | Its program, and the macros as not checked |
+| Strict Open XML | The same as the usual form: its addresses mean the same |
+| An Excel binary workbook (`.xlsb`) | Excel, with its properties read and its binary parts not checked |
+| An OpenDocument file | Its own type, not checked |
+| Any other ZIP | A ZIP-based file, not checked |
+| A file that starts as an OLE file does | "Password-protected, or in the older format (.doc, .xls, .ppt)", not checked |
+
+A password-protected Word, Excel or PowerPoint file is an OLE file with the ZIP encrypted inside.
+Telling it from an old `.doc` needs a parser for OLE, and changes only the sentence.
+
+**In JSON**, `type` is now `word`, `excel` or `powerpoint` where it was `zip`. `schema_version` stays
+1: the field still names the type of the file.
+
+## 2026-12-27: every part of an Office file is read, known, or listed
+
+**Chosen:** the inspector goes through every entry in the ZIP, not only the parts at the usual paths.
+A strict table in the core gives each content type one of three meanings:
+
+- _read:_ the document properties, comments and comment authors;
+- _content:_ the text, sheets, slides and formatting. That is the document itself, and not all of it
+  is in plain view: the overview lists what we know a reader could miss;
+- _listed:_ a part we recognise and do not read, with a sentence of its own.
+
+A content type that is not in the table is named with the unknown fields. So is a content part whose
+name is not one that Office uses, because the name can be the message. A part that no relationship
+leads to is listed too: an old slide can stay behind like that.
+
+**Why not fixed paths:** a relationship can point anywhere. A file could keep a decoy at
+`docProps/core.xml` and its real properties elsewhere. A part is read as properties when either its
+content type or a relationship says so, so both are read. One with a usual name for properties is
+read whatever they say. Properties that are named, typed and linked as another part of the document
+are not found.
+
+**Listed where present:** pictures and other media, embedded files and objects, macros and controls,
+custom XML, printer settings, speaker notes, hidden sheets and slides, copies of data behind pivot
+tables, data connections, a shared workbook's history, digital signatures, sensitivity labels, and
+data from add-ins. Embedded files stay closed, as `design/overview.md` says. The preview in
+`docProps` is a finding like the thumbnail in a photo, and counts as a picture that was not read.
+
+**Links out of the file** are read, because the relationships are read in any case. The target of any
+link but a web or e-mail address in the text is reported: it is often a path with a user's name.
+That gives Word's template path, which the plan had in piece 9.
+
+**A few fields in the workbook, its sheets and the presentation** are read too, and the rest of those
+parts is content. The workbook names the folder it was last saved in and who reserved it. Excel
+writes the name of the user into each scenario of a sheet, and an account's identifier into a range
+that some people may edit. A presentation has names for its sections. A sheet is read after
+everything else, so that a large one cannot use up the limit that the properties need.
+
+**Web and e-mail addresses are left out** because a document can have hundreds, and most are its
+sources. One can still name a person, as the address of a file in a personal OneDrive does. That is
+a known gap.
+
+**Not noticed:** hidden rows, columns, cells and names in Excel, and text that is the same colour as
+its background. They are content, and filters hide rows in many ordinary sheets.
+
+## 2026-12-27: every Word file is listed as not checked for changes, comments and hidden text
+
+**Chosen:** until piece 9, each Word file says so, whether or not it has any. No Word file can exit
+with 0 until then.
+
+**Why:** a Word file must not come out clean while these go unread. Speed is no obstacle: scanning
+230,000 words took half a second. But the scan must know every place that Word can put them: the
+text, headers, footers, notes, building blocks and styles. That is about half of piece 9, and one
+place left out would give a wrong "Nothing was found".
+
+**Alternative:** listing them only where present, as for C2PA in images. C2PA has one place in each
+format, which these do not.
+
+## 2026-12-27: comments in Excel and PowerPoint
+
+**Chosen:** the author, date and text of each comment, old and new kind. Excel keeps old comments with
+their authors in one part, and threaded ones in another, with the names in a persons part.
+PowerPoint keeps the authors of both kinds in parts of their own. The new parts are from
+Microsoft's [MS-XLSX] and [MS-PPTX]. A person or author is reported even when no comment is left:
+deleting the comments may leave the name.
+
+**The text is reported** because Excel writes the author's name into it, and because a comment with a
+blank author would otherwise go unmentioned.
+
+## 2026-12-27: limits inside an Office file
+
+**Chosen:**
+
+- _Entries:_ 10,000. The first ones are read and the rest are listed as not checked.
+- _One part:_ 16 MiB unpacked. _All parts read:_ 64 MiB. Past either, what was read before is kept.
+- _What is unpacked:_ only the parts we read, in pieces and in memory, and never past the limit,
+  whatever size the file states. A bomb in a picture or a sheet is never unpacked at all.
+- _The directory:_ 16 MiB, because names and extra fields can be long in fewer entries too.
+- _XML:_ no document type, so no entities. A namespace address has at most 300 characters. Elements go
+  at most 10,000 deep: one part of nested tags took 1.6 GB, close to the worker's limit, and real
+  parts are under twenty deep.
+
+**No limit on the ratio** of compression: the limit on bytes already bounds the work, and ordinary
+XML can shrink a hundred times.
+
+**Overlapping entries,** as in some ZIP bombs, are listed as entries that disagree.
