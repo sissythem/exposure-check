@@ -2,7 +2,7 @@
 
 A field is an element, or an attribute as `element@attribute`, with our own
 prefix for its namespace. The names are those of ISO/IEC 29500 and of Microsoft's
-[MS-XLSX] and [MS-PPTX].
+[MS-XLSX] and [MS-PPTX]. The fields of Word are in `word_fields.py` and `word_settings.py`.
 
 A harmless field here is one of three. An element that only holds others must
 be empty. One with a shape, such as an identifier, must have exactly that
@@ -15,28 +15,31 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final
 
-from exposure_check.core.field_table import FieldTable, FileCategoryKey, table, words
+from exposure_check.core.field_table import FieldTable, FileCategoryKey, containers, table, words
 from exposure_check.core.file_read import MetadataKind
+from exposure_check.core.links import holds_an_account
 from exposure_check.core.office_parts import RELATIONSHIPS
+from exposure_check.core.word_fields import (
+    TEXT_FIELDS,
+    WORD_COMMENT_FIELDS,
+    WORD_COMMENT_SHAPES,
+)
+from exposure_check.core.word_settings import SETTING_FIELDS, SETTING_SHAPES
 
 _K = FileCategoryKey
 
 # The target of a link whose type we do not know. The type is named on its own.
 OTHER_LINK: Final = "other"
+# The target of a link that is an e-mail address.
+EMAIL_LINK: Final = "mailto"
 
-_EMPTY: Final = re.compile(r"")
 _GUID: Final = re.compile(r"\{[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}")
 _NUMBER: Final = re.compile(r"-?[0-9]{1,20}(?:\.[0-9]{1,20})?(?:[eE][+-]?[0-9]{1,3})?")
 # The prefixes that Office and LibreOffice let an older program ignore.
 _PREFIXES: Final = re.compile(
-    r"(?:(?:xr|x|w|wp|p|a|am3d|cx|aink|oel|mv|v|tc|loext|xltc|xcalcf)[0-9]{0,3}(?:ac|r2|cid|se|ex|sdtdh"
+    r"(?:(?:xr|x|w|wp|p|a|am3d|cx|aink|oel|mv|v|tc|loext|xltc|xcalcf)[0-9]{0,3}(?:ac|r2|cid|cex|se|ex|sdtdh"
     r"|sdtfl|du)?(?:[ \t\r\n]+|$))*"
 )
-
-
-def _containers(names: str) -> tuple[FieldTable, dict[str, re.Pattern[str]]]:
-    """Elements that only hold other elements."""
-    return table(names, {}), dict.fromkeys(names.split(), _EMPTY)
 
 
 # --- In every part that is read in full ---
@@ -53,7 +56,7 @@ _EVERYWHERE_SHAPES: Final = {
 
 # --- Document properties ---
 
-_PROPERTY_CONTAINERS, _PROPERTY_CONTAINER_SHAPES = _containers(
+_PROPERTY_CONTAINERS, _PROPERTY_CONTAINER_SHAPES = containers(
     "cp:coreProperties ep:Properties op:Properties"
 )
 _PROPERTIES: Final = (
@@ -95,7 +98,7 @@ _PROPERTY_SHAPES: Final = (
 
 # --- Comments and their authors ---
 
-_COMMENT_CONTAINERS, _COMMENT_CONTAINER_SHAPES = _containers(
+_COMMENT_CONTAINERS, _COMMENT_CONTAINER_SHAPES = containers(
     # Excel: old comments, threaded ones, and how the text of both is formatted.
     "x:comments x:authors x:commentList x:comment x:commentPr x:anchor x:rPr x:rPh x:phoneticPr"
     " x:rFont x:charset x:family x:b x:i x:strike x:outline x:shadow x:condense x:extend x:color"
@@ -183,9 +186,9 @@ _COMMENTS: Final = (
 # --- The workbook, its sheets and the presentation, of which only these are read ---
 
 # The elements that such a part may start with.
-_WORKBOOK_ROOTS, _WORKBOOK_ROOT_SHAPES = _containers("x:workbook")
-_SHEET_ROOTS, _SHEET_ROOT_SHAPES = _containers("x:worksheet x:chartsheet x:dialogsheet")
-_PRESENTATION_ROOTS, _PRESENTATION_ROOT_SHAPES = _containers("p:presentation")
+_WORKBOOK_ROOTS, _WORKBOOK_ROOT_SHAPES = containers("x:workbook")
+_SHEET_ROOTS, _SHEET_ROOT_SHAPES = containers("x:worksheet x:chartsheet x:dialogsheet")
+_PRESENTATION_ROOTS, _PRESENTATION_ROOT_SHAPES = containers("p:presentation")
 
 _WORKBOOK: Final = _WORKBOOK_ROOTS | table(
     "",
@@ -203,6 +206,8 @@ _WORKBOOK: Final = _WORKBOOK_ROOTS | table(
         " xml-comment xml-instruction",
     },
 )
+# What goes with a link: its tip, a place behind the address, and what the cell showed.
+_LINK_TEXTS: Final = words("x:hyperlink@tooltip x:hyperlink@location x:hyperlink@display")
 _SHEET: Final = _SHEET_ROOTS | table(
     "",
     {
@@ -217,6 +222,7 @@ _SHEET: Final = _SHEET_ROOTS | table(
         " x:webPublishItem@title x:webPublishItem@sourceObject"
         " x:dataRef@name x:dataRef@sheet x:customProperty@name"
         " x:cellSmartTagPr@key x:cellSmartTagPr@val x:objectPr@altText x:controlPr@altText"
+        f" {' '.join(_LINK_TEXTS)}"
         " xml-comment xml-instruction",
     },
 )
@@ -224,9 +230,20 @@ _PRESENTATION: Final = _PRESENTATION_ROOTS | table(
     "", {_K.FREE_TEXT: "p14:section@name p:custShow@name xml-comment xml-instruction"}
 )
 
+# PowerPoint gives this name to the first section by itself.
+_DEFAULT_SECTION: Final = ("p14:section@name", "Default Section")
+
+
+def is_ordinary_content(field: str, value: str) -> bool:
+    """Whether a field of a workbook, sheet or presentation has a value that says nothing."""
+    if field in _LINK_TEXTS:
+        return not holds_an_account(value)
+    return (field, value) == _DEFAULT_SECTION
+
+
 # --- The package: its content types and relationships ---
 
-_PACKAGE_CONTAINERS, _PACKAGE_CONTAINER_SHAPES = _containers(
+_PACKAGE_CONTAINERS, _PACKAGE_CONTAINER_SHAPES = containers(
     "ct:Types ct:Default ct:Override rel:Relationships rel:Relationship"
 )
 _PACKAGE: Final = _PACKAGE_CONTAINERS | table(
@@ -238,11 +255,16 @@ OFFICE_FIELDS: Final[Mapping[MetadataKind, FieldTable]] = MappingProxyType(
         MetadataKind.OFFICE_PROPERTY: _PROPERTIES,
         # Any name goes here, as a user makes it up. `MADE_UP_NAMES` has the category.
         MetadataKind.CUSTOM_PROPERTY: {},
-        MetadataKind.COMMENT: _COMMENTS,
+        MetadataKind.COMMENT: _COMMENTS | WORD_COMMENT_FIELDS,
+        MetadataKind.DOCUMENT: TEXT_FIELDS,
+        MetadataKind.SETTING: _EVERYWHERE | SETTING_FIELDS,
         MetadataKind.WORKBOOK: _WORKBOOK,
         MetadataKind.SHEET: _SHEET,
         MetadataKind.PRESENTATION: _PRESENTATION,
-        MetadataKind.LINK: dict.fromkeys([*RELATIONSHIPS, OTHER_LINK], _K.FILE_NAME),
+        MetadataKind.LINK: table(
+            "",
+            {_K.FILE_NAME: " ".join([*RELATIONSHIPS, OTHER_LINK]), _K.CONTACT: EMAIL_LINK},
+        ),
         # No field: only a part whose name no program gives by itself is handed out.
         MetadataKind.PART: {},
         MetadataKind.PACKAGE: _PACKAGE,
@@ -261,7 +283,14 @@ def _shapes_of(kind: MetadataKind) -> dict[str, re.Pattern[str]]:
         case MetadataKind.OFFICE_PROPERTY:
             shapes = _PROPERTY_SHAPES
         case MetadataKind.COMMENT:
-            shapes = _EVERYWHERE_SHAPES | _COMMENT_CONTAINER_SHAPES | _COMMENT_FIELD_SHAPES
+            shapes = (
+                _EVERYWHERE_SHAPES
+                | _COMMENT_CONTAINER_SHAPES
+                | _COMMENT_FIELD_SHAPES
+                | WORD_COMMENT_SHAPES
+            )
+        case MetadataKind.SETTING:
+            shapes = _EVERYWHERE_SHAPES | SETTING_SHAPES
         case MetadataKind.WORKBOOK:
             shapes = _WORKBOOK_ROOT_SHAPES
         case MetadataKind.SHEET:

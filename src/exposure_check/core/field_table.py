@@ -1,7 +1,9 @@
 """The categories a metadata field can have, and how a table of fields is written."""
 
+import re
 from collections.abc import Mapping
 from enum import StrEnum
+from typing import Final
 
 
 class FileCategoryKey(StrEnum):
@@ -15,11 +17,17 @@ class FileCategoryKey(StrEnum):
     DEVICE = "device"
     SOFTWARE = "software"
     TIME = "time"
+    LANGUAGE = "language"
     IDENTIFIER = "identifier"
     EDIT_HISTORY = "edit_history"
+    DELETED_TEXT = "deleted_text"
+    HIDDEN_TEXT = "hidden_text"
     FILE_NAME = "file_name"
     FREE_TEXT = "free_text"
     PREVIEW = "preview"
+
+
+_EMPTY: Final = re.compile(r"")
 
 
 def words(text: str) -> frozenset[str]:
@@ -41,3 +49,8 @@ def table(
         message = f"A field is in the table twice (prefix {prefix!r})."
         raise ValueError(message)
     return fields
+
+
+def containers(names: str) -> tuple[FieldTable, dict[str, re.Pattern[str]]]:
+    """Elements that only hold other elements, with the shape that says they are empty."""
+    return table(names, {}), dict.fromkeys(names.split(), _EMPTY)

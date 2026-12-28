@@ -85,6 +85,68 @@ A run with no findings is not a clearance: these files and this text may still e
 
 `uv run --locked python tests/adapters/office_files.py examples/memo.xlsx` makes the workbook again.
 
+## The tracked changes and hidden text of a Word file
+
+```sh
+uv run --locked exposure-check examples/minutes.docx
+```
+
+`minutes.docx` is the invented minutes of a meeting, with what Word leaves in such a file. It has a
+tracked insertion, a deletion and a moved passage, a comment, and text that is hidden by itself and by
+a style. It also has the source of a mail merge, a document variable, Greek text, a link into
+SharePoint, and the numbers Word gives to each time a file was edited, on the line `w:rsid`. It exits
+with code 3, because something was found and the workbook inside it was not opened:
+
+```text
+examples/minutes.docx (Word file)
+  Found: Names or describes a person or an organisation.
+    Property dc:creator: "Zebedee Quorn"
+    Comment w:comment@author: "Mabel Tansy"
+    Comment w:comment@initials: "MT"
+    Comment w15:person@author: "Mabel Tansy"
+    Document w:ins@author: "Zebedee Quorn"
+    Document w:moveFromRangeStart@author: "Mabel Tansy"
+  Found: Gives a way to reach someone, such as an address, a telephone number or a website.
+    Comment w15:presenceInfo@userId: "S::mabel@quornshire.example::85"
+  Found: Names the software that made or changed the file.
+    Property ep:Application: "Microsoft Office Word"
+  Found: Gives a date, a time or a time zone.
+    Comment w:comment@date: "2026-12-22T09:12:00Z"
+    Document w:ins@date: "2026-12-21T16:05:00Z"
+    Document w:moveFromRangeStart@date: "2026-12-22T09:12:00Z"
+    Document w16du:dateUtc: "2026-12-22T07:12:00Z"
+  Found: Gives the language that text is marked with, which usually follows the keyboard it was typed on.
+    Document w:lang@val: "en-GB"
+    Document w:lang@val: "el-GR"
+  Found: Gives an identifier that can link this file to a person, to other copies of it or to the file it was made from.
+    Setting w14:docId@val: "1B6E2F30"
+    Document w:rsid: "005A2E91, 00B41C07"
+  Found: Holds text that was deleted or moved in a tracked change and is still in the file.
+    Document w:delText: "cancelled after Ida Fennel asked about the bolts"
+    Document w:moveFrom: "The report is due in January."
+  Found: Holds text that the page does not show.
+    Document w:vanish: "Call Ida at home."
+    Document w:vanish: "Source: the night shift."
+  Found: Gives the name or folder of a file, which can hold a person's or a project's name.
+    Link hyperlink: "https://quornshire-my.sharepoint.com/personal/zquorn/minutes.docx"
+    Setting w:connectString@val: "Data Source=C:\\Users\\zquorn\\Bridge inquiry\\contacts.xlsx"
+    Setting w:query@val: "SELECT * FROM `Engineers$`"
+  Found: Holds text that a person or a program added.
+    Comment w:comment: "Do not name the engineer who told us."
+    Setting w:docVar@name: "CaseNumber"
+    Setting w:docVar@val: "QB-0001"
+    Document w:instrText: "DOCVARIABLE CaseNumber"
+  Not checked: it holds other files, such as documents or fonts, which were not opened.
+
+A run with no findings is not a clearance: these files and this text may still expose a source.
+```
+
+A name such as `w:ins@author` is that of the field in the file: here the author of an insertion. Each
+author and each time of the tracked changes is shown once, with the first change that has it: Zebedee
+Quorn also made the deletion. Inserted text is not repeated, because the page shows it.
+
+`uv run --locked python tests/adapters/word_files.py examples/minutes.docx` makes the document again.
+
 ## The report
 
 ```sh
@@ -125,7 +187,9 @@ Add `--json` to any of these commands. The fields are:
   each with its `kind` and its name as `field`.
 - `findings` of a file: left out when nothing was found and the file was not inspected or is
   damaged. An empty list means that nothing was found in what was checked. Each finding has a
-  `category`, its `description`, `total_fields` and the first twenty `fields`. A field has its `kind`
+  `category`, its `description`, `total_fields` and up to twenty `fields`, or up to 100 that name or
+  describe a person or an organisation. Where there are more, a value that is not shown yet goes
+  before one that repeats, and the order is that of the file. A field has its `kind`
   (such as `exif`), its name as `field`, its `value`, the `form` of the value and its `full_length`:
   - `text`: up to 300 characters, and `full_length` counts all of them;
   - `numbers`: numbers separated by commas, such as a position;

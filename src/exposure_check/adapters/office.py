@@ -12,7 +12,7 @@ from contextlib import suppress
 from typing import BinaryIO, Final
 
 from exposure_check.adapters.byte_reader import ByteReader, DamagedError
-from exposure_check.adapters.collector import Collector, FullError
+from exposure_check.adapters.collector import Collector, room_for_observations, with_short_name
 from exposure_check.adapters.office_package import (
     CONTENT_TYPES_KEY,
     ContentTypes,
@@ -27,8 +27,10 @@ from exposure_check.adapters.office_xml import (
     ContentReader,
     PropertyReader,
     RootFoundError,
-    SlideReader,
+    RootReader,
 )
+from exposure_check.adapters.word_findings import WordFindings
+from exposure_check.adapters.word_parts import read_word_parts
 from exposure_check.adapters.xml_reader import XmlProblem, XmlTarget, parse_xml
 from exposure_check.adapters.zip_reader import (
     Part,
@@ -44,9 +46,11 @@ from exposure_check.core.file_read import (
     PreviewPlace,
     ReadGap,
     bytes_value,
+    encoded_length,
     text_value,
 )
 from exposure_check.core.file_type import FileType
+from exposure_check.core.office_fields import MADE_UP_NAMES
 from exposure_check.core.office_names import is_properties_name, is_usual_name
 from exposure_check.core.office_parts import (
     MAIN_PART,
@@ -58,10 +62,12 @@ from exposure_check.core.office_parts import (
     meaning_of_content_type,
     meaning_of_relationship,
 )
-from exposure_check.core.rules import gives_nothing_away
+from exposure_check.core.rules import UnknownFieldError, category_of, gives_nothing_away
+from exposure_check.core.shares import Shares
 
 _OPEN_DOCUMENT_KEY: Final = "mimetype"
 _ROOT: Final = ""
+_UNKNOWN: Final = "unknown"
 
 # With one of these, a ZIP that says it is no Office file may still be one.
 _HIDES_THE_TYPE: Final = frozenset(
@@ -81,8 +87,7 @@ _XML_GAPS: Final = {
     XmlProblem.DOCUMENT_TYPE: ReadGap.REFUSED_XML,
     XmlProblem.TOO_LARGE: ReadGap.TOO_LARGE_PART,
 }
-# Every Word file has this gap, so it does not say that one of its parts was listed.
-_LISTED: Final = frozenset(ReadGap) - {ReadGap.WORD_REVISIONS}
+_ALL_GAPS: Final = frozenset(ReadGap)
 _CONTENT_KINDS: Final = {
     PartReading.WORKBOOK: MetadataKind.WORKBOOK,
     PartReading.PRESENTATION: MetadataKind.PRESENTATION,
@@ -128,20 +133,24 @@ class _Inspector(Collector):
         self._types = ContentTypes()
         self._relationships: list[Relationship] = []
         self._seen: set[Observation] = set()
+        self._shares: Shares[Observation] = Shares(room_for_observations())
 
     def inspect(self) -> FileType:
         """Read everything this version reads. `ZIP` for a file that is no Office file."""
-        file_type = FileType.ZIP
-        try:
-            self._read_all(CONTENT_TYPES_KEY, lambda: ContentTypesReader(self._take, self._types))
-            self._read_relationships(_ROOT)
-            file_type = self._file_type()
-            if file_type is FileType.ZIP:
-                return file_type
+        self._read_all(CONTENT_TYPES_KEY, lambda: ContentTypesReader(self._take, self._types))
+        self._read_relationships(_ROOT)
+        file_type = self._file_type()
+        if file_type is not FileType.ZIP:
             self._read_document(file_type)
-        except FullError:
-            self.gaps.add(ReadGap.TOO_MUCH_METADATA)
+        self._hand_out()
         return file_type
+
+    def _hand_out(self) -> None:
+        selected, is_cut = self._shares.select()
+        for observation in selected:
+            self.observe(observation)
+        if is_cut:
+            self.gaps.add(ReadGap.TOO_MUCH_METADATA)
 
     def _read_document(self, file_type: FileType) -> None:
         for key in self._archive.parts:
@@ -150,19 +159,26 @@ class _Inspector(Collector):
                 self._read_relationships(source)
         readings = self._judge_parts(file_type)
         self._judge_declarations(file_type)
-        # Sheets come last: a large one must not use up the limit that the properties need.
+        # Sheets come last: a large one must not use up the time that the properties need.
         for part, reading in sorted(readings, key=lambda each: each[1] is PartReading.SHEET):
             self._read_part(part, reading)
+        word_parts = [part for part, reading in readings if reading is PartReading.WORD]
+        read_word_parts(word_parts, WordFindings(self._take, self.gaps), self._read_xml)
         for observation in self._archive.notes.observations:
             self._take(observation)
 
     def _take(self, observation: Observation) -> None:
         """Keep an observation, unless the report would not mention it or has it already."""
-        is_whole = not observation.value.is_cut
-        if gives_nothing_away(observation) or (is_whole and observation in self._seen):
+        if observation in self._seen:
             return
-        self.observe(observation)
-        self._seen.add(observation)
+        group = _group_of(observation)
+        if self._shares.is_full(group) or gives_nothing_away(observation):
+            return
+        kept = with_short_name(observation)
+        self._shares.add(group, kept, encoded_length(kept))
+        # Two texts that were cut may differ in the part we do not have.
+        if not observation.value.is_cut:
+            self._seen.add(observation)
 
     # --- What the file is ---
 
@@ -198,7 +214,7 @@ class _Inspector(Collector):
                 source = source_of(key)
                 is_package = key == CONTENT_TYPES_KEY or source is not None
                 # A part that is listed as not checked needs no name as well.
-                must_be_usual = not is_package and meanings and _LISTED.isdisjoint(meanings)
+                must_be_usual = not is_package and meanings and _ALL_GAPS.isdisjoint(meanings)
                 has_odd_name = not is_plain_name(part.name) or (
                     must_be_usual and not is_usual_name(part.name, file_type)
                 )
@@ -307,15 +323,18 @@ class _Inspector(Collector):
                 self.gaps.add(ReadGap.MEDIA)
                 size = bytes_value(part.size)
                 self._take(Observation(MetadataKind.PREVIEW, PreviewPlace.DOCUMENT, size))
+            case PartReading.WORD:
+                # These depend on each other, so they are read together.
+                pass
 
     def _read_slide(self, part: Part) -> None:
-        slide = SlideReader()
+        slide = RootReader()
         with suppress(RootFoundError):
             self._read_xml(part, slide)
         if slide.is_hidden:
             self.gaps.add(ReadGap.HIDDEN_PAGES)
-        if slide.root not in {"", SLIDE}:
-            self._take(Observation(MetadataKind.PACKAGE, slide.root, text_value("")))
+        if slide.name not in {"", SLIDE}:
+            self._take(Observation(MetadataKind.PACKAGE, slide.name, text_value("")))
 
     def _read_xml(self, part: Part, target: XmlTarget) -> None:
         """Parse one part. One that cannot be read was listed when the ZIP was."""
@@ -333,6 +352,18 @@ class _Inspector(Collector):
         except TooLargeError:
             self.gaps.add(ReadGap.TOO_LARGE_PART)
         return None
+
+
+def _group_of(observation: Observation) -> str:
+    """What shares the room in the result with others: one field, or all that have no fixed name."""
+    kind, field = observation.kind, observation.field
+    if kind in MADE_UP_NAMES:
+        return kind
+    try:
+        category_of(kind, field)
+    except UnknownFieldError:
+        return _UNKNOWN
+    return field
 
 
 def _relationships_key(source: str) -> str:

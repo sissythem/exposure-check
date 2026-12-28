@@ -35,9 +35,11 @@ OPEN_XML = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/
         ("application/vnd.ms-excel.timelineCache+xml", ReadGap.COPIED_DATA),
         ("application/vnd.ms-excel.rdrichvaluewebimage+xml", ReadGap.DATA_CONNECTIONS),
         ("application/vnd.ms-office.documenttasks+xml", ReadGap.SHARED_HISTORY),
-        (f"{VND}wordprocessingml.comments+xml", ReadGap.WORD_REVISIONS),
+        (f"{VND}wordprocessingml.comments+xml", PartReading.WORD),
         (f"{VND}presentationml.notesSlide+xml", ReadGap.SPEAKER_NOTES),
         ("image/png", ReadGap.MEDIA),
+        ("application/inkml+xml", ReadGap.MEDIA),
+        ("application/vnd.ms-office.intelligence2+xml", ReadGap.ADD_IN_DATA),
     ],
 )
 def test_a_content_type_says_how_a_part_is_treated(
@@ -67,6 +69,7 @@ def test_a_relationship_that_is_not_in_the_table_raises() -> None:
         ("ms:2011/relationships/timelineCache", ReadGap.COPIED_DATA),
         ("ms:2020/07/relationships/rdRichValueWebImage", ReadGap.DATA_CONNECTIONS),
         ("ms:2019/05/relationships/documenttasks", ReadGap.SHARED_HISTORY),
+        ("ms:2020/10/relationships/intelligence", ReadGap.ADD_IN_DATA),
         ("customXmlProps", ReadGap.CUSTOM_XML),
         ("notesSlide", ReadGap.SPEAKER_NOTES),
         ("printerSettings", ReadGap.PRINTER_SETTINGS),
@@ -79,9 +82,15 @@ def test_a_relationship_says_how_a_part_is_treated(
     assert meaning_of_relationship(name, FileType.EXCEL) == expected
 
 
-def test_comments_in_word_wait_for_the_piece_that_reads_them() -> None:
-    assert meaning_of_relationship("comments", FileType.EXCEL) is PartReading.FIELDS
-    assert meaning_of_relationship("comments", FileType.WORD) is ReadGap.WORD_REVISIONS
+@pytest.mark.parametrize(
+    ("name", "in_excel"),
+    [("comments", PartReading.FIELDS), ("officeDocument", None), ("styles", None)],
+)
+def test_a_relationship_can_lead_to_another_kind_of_part_in_word(
+    name: str, in_excel: PartReading | None
+) -> None:
+    assert meaning_of_relationship(name, FileType.EXCEL) is in_excel
+    assert meaning_of_relationship(name, FileType.WORD) is PartReading.WORD
 
 
 def test_every_main_type_has_a_meaning() -> None:

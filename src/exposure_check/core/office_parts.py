@@ -24,6 +24,8 @@ class PartReading(StrEnum):
     WORKBOOK = "workbook"
     PRESENTATION = "presentation"
     SHEET = "sheet"
+    # A part of a Word file. Its first element says which one.
+    WORD = "word"
     # Only whether it is hidden.
     SLIDE = "slide"
     # A picture of the first page. It is a finding, and its own metadata is not read.
@@ -82,7 +84,7 @@ def _main_meaning(content_type: str, file_type: FileType) -> PartMeaning:
         return ReadGap.BINARY_WORKBOOK
     match file_type:
         case FileType.WORD:
-            return ReadGap.WORD_REVISIONS
+            return PartReading.WORD
         case FileType.EXCEL:
             return PartReading.WORKBOOK
         case _:
@@ -185,15 +187,15 @@ CONTENT_TYPES: Final[Mapping[str, PartMeaning]] = _lowered(
     _rows(
         ReadGap.DATA_CONNECTIONS, "presentationml.slideUpdateInfo", before=_OPEN_XML, after="+xml"
     ),
-    # Word. Piece 9 of the plan reads these.
+    # Word.
     _rows(
-        ReadGap.WORD_REVISIONS,
+        PartReading.WORD,
         "document.glossary styles settings webSettings fontTable numbering footnotes endnotes"
         " header footer comments commentsExtended commentsExtensible commentsIds people",
         before=f"{_OPEN_XML}wordprocessingml.",
         after="+xml",
     ),
-    _rows(ReadGap.WORD_REVISIONS, "stylesWithEffects", before=_MS_WORD, after="+xml"),
+    _rows(PartReading.WORD, "stylesWithEffects", before=_MS_WORD, after="+xml"),
     # All three.
     _rows(
         None,
@@ -222,6 +224,8 @@ CONTENT_TYPES: Final[Mapping[str, PartMeaning]] = _lowered(
     _rows(
         ReadGap.ADD_IN_DATA,
         f"{_MS_OFFICE}webextension+xml {_MS_OFFICE}webextensiontaskpanes+xml"
+        # What Word's own online services found in the text.
+        f" {_MS_OFFICE}intelligence2+xml"
         f" {_MS_EXCEL}customDataProperties+xml application/binary",
     ),
     _rows(
@@ -268,7 +272,8 @@ CONTENT_TYPES: Final[Mapping[str, PartMeaning]] = _lowered(
         "mp4 mpeg mpg avi x-msvideo msvideo quicktime x-ms-wmv x-ms-asf x-m4v webm unknown",
         before="video/",
     ),
-    _rows(ReadGap.MEDIA, "model/gltf-binary"),
+    # Drawings made with a pen, in Word.
+    _rows(ReadGap.MEDIA, "model/gltf-binary application/inkml+xml"),
 )
 
 # Transitional and Strict addresses, and Microsoft's own. In lower case: some
@@ -305,11 +310,10 @@ RELATIONSHIPS: Final[Mapping[str, PartMeaning]] = _table(
         " tableSingleCells pivotTable theme themeOverride drawing chart chartUserShapes"
         " diagramColors diagramData diagramLayout diagramQuickStyle vmlDrawing"
         " slideLayout slideMaster notesMaster handoutMaster presProps viewProps tableStyles"
-        " settings webSettings fontTable numbering footnotes endnotes header footer"
         " ms:2007/relationships/diagramDrawing ms:2007/relationships/slicer"
         " ms:2011/relationships/timeline ms:2011/relationships/chartColorStyle"
         " ms:2011/relationships/chartStyle ms:2014/relationships/chartEx"
-        " ms:2006/relationships/wsSortMap ms:2007/relationships/stylesWithEffects"
+        " ms:2006/relationships/wsSortMap"
         " ms:2022/11/relationships/FeaturePropertyBag ms:2017/06/relationships/rdArray"
         " ms:2017/06/relationships/rdRichValue ms:2017/06/relationships/rdRichValueStructure"
         " ms:2017/06/relationships/rdRichValueTypes ms:2022/10/relationships/richValueRel"
@@ -327,8 +331,10 @@ RELATIONSHIPS: Final[Mapping[str, PartMeaning]] = _table(
         " ms:2006/relationships/xlExternalLinkPath/xlLibrary",
     ),
     _rows(
-        ReadGap.WORD_REVISIONS,
-        "glossaryDocument ms:2011/relationships/commentsExtended"
+        PartReading.WORD,
+        "settings webSettings fontTable numbering footnotes endnotes header footer"
+        " ms:2007/relationships/stylesWithEffects glossaryDocument"
+        " ms:2011/relationships/commentsExtended"
         " ms:2018/08/relationships/commentsExtensible ms:2016/09/relationships/commentsIds"
         " ms:2011/relationships/people",
     ),
@@ -354,7 +360,8 @@ RELATIONSHIPS: Final[Mapping[str, PartMeaning]] = _table(
         "tags customProperty ms:2007/relationships/customData"
         " ms:2007/relationships/customDataProps ms:2011/relationships/webextension"
         " ms:2011/relationships/webextensiontaskpanes ms:2006/relationships/ui/extensibility"
-        " ms:2007/relationships/ui/extensibility ms:2006/relationships/ui/userCustomization",
+        " ms:2007/relationships/ui/extensibility ms:2006/relationships/ui/userCustomization"
+        " ms:2020/10/relationships/intelligence",
     ),
     _rows(
         ReadGap.COPIED_DATA,
@@ -381,8 +388,8 @@ RELATIONSHIPS: Final[Mapping[str, PartMeaning]] = _table(
 
 _BY_LOWERED_NAME: Final = {name.lower(): name for name in RELATIONSHIPS}
 
-# The same relationship serves Word's comments, which piece 9 of the plan reads.
-_COMMENTS: Final = "comments"
+# These relationships lead to a part of another kind in Word than in Excel or PowerPoint.
+_OTHER_IN_WORD: Final = frozenset({MAIN_PART, "comments", "styles"})
 
 
 def meaning_of_content_type(content_type: str) -> PartMeaning:
@@ -392,8 +399,8 @@ def meaning_of_content_type(content_type: str) -> PartMeaning:
 
 def meaning_of_relationship(name: str, file_type: FileType) -> PartMeaning:
     """What a part is that a relationship of this name leads to. Raises `UnknownPartError`."""
-    if name == _COMMENTS and file_type is FileType.WORD:
-        return ReadGap.WORD_REVISIONS
+    if name in _OTHER_IN_WORD and file_type is FileType.WORD:
+        return PartReading.WORD
     return _meaning(RELATIONSHIPS, name)
 
 

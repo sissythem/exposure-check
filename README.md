@@ -3,11 +3,11 @@
 **Check what your files and your draft give away about a source, before you publish.**
 
 Status: early build. The command lists what the metadata of JPEG, PNG, TIFF and WebP images gives
-away, and what the properties of Word, Excel and PowerPoint files do, with the comments in Excel and
-PowerPoint. It also reads a draft with a local model you name, and reports details that could narrow
-down a source. No model has passed our tests for a default yet: the best one missed about a third of
-the details. PDFs are listed as not checked, and so are tracked changes and comments in Word, and a
-search for printer dots. Do not rely on it.
+away, and what the properties and comments of Word, Excel and PowerPoint files do. In Word it also
+lists tracked changes, deleted text, hidden text and settings. It also reads a draft with a local
+model you name, and reports details that could narrow down a source. No model has passed our tests
+for a default yet: the best one missed about a third of the details. PDFs are listed as not checked,
+and so is a search for printer dots. Do not rely on it.
 
 exposure-check will be a command-line tool that reads the photos, scans, PDFs and Office files
 going out with a story, and the draft of the story, and lists what could help someone identify a
@@ -70,20 +70,34 @@ what we know of.
 In Word, Excel and PowerPoint files, with or without macros:
 
 - the document properties, with those a user added;
-- the target of each link out of the file, such as a template's path, except web and e-mail addresses
-  that the text links to;
+- the authors, dates and text of comments;
+- the target of each link out of the file, such as a template's path. Of the web addresses that the
+  text links to, only those with an e-mail address or a user name in them, or in SharePoint or
+  OneDrive. The same goes for the place in a page that a link leads to and for the tip it shows, in
+  Word and Excel;
 - the dates and comments of the parts inside the file, and the names of those parts that no program
   gives by itself. A part that is listed as not checked is not named as well, unless its name is
   written in an odd way.
 
-In Excel and PowerPoint, also the authors, dates and text of comments. In Excel, also the folder the
-workbook was last saved in, who reserved it, who made a scenario, which accounts may edit a range,
-and notes on a defined name. In PowerPoint, also the names of sections and custom shows. The rest of
-the text, sheets and slides is not looked at. These parts are listed as not checked where a file has
-them:
+In Word, also:
 
-- in every Word file, tracked changes, comments, hidden text and document settings, such as the
-  source of a mail merge. So no Word file gives exit code 0 yet;
+- who made tracked changes and when, each name and time once, and the text that was deleted or moved
+  and is still there;
+- text that the page does not show: hidden by its own formatting or by a style, in an invisible part
+  of an equation, or saved as a building block;
+- the codes behind fields, unless they are Word's own with nothing personal in them, such as a page
+  number or the name of the author, which the page shows;
+- names and texts that the page does not show, such as bookmarks, content controls, and the choices
+  of a form;
+- settings, such as the source of a mail merge and document variables;
+- the numbers Word gives to a document and to each time it was edited, on one line, and each language
+  the text is marked with. So nearly every file saved by Word gives an exit code of 1 or 3.
+
+In Excel, also the folder the workbook was last saved in, who reserved it, who made a scenario, which
+accounts may edit a range, and notes on a defined name. In PowerPoint, also the names of sections and
+custom shows. The rest of the text, sheets and slides is content, and is not reported. These parts
+are listed as not checked where a file has them:
+
 - pictures and other media, embedded files, macros, custom XML, printer settings, speaker notes, and
   data from add-ins;
 - hidden sheets and slides, copies of the data behind pivot tables, data connections, and the

@@ -25,8 +25,10 @@ from exposure_check.core.file_read import (
 from exposure_check.core.office_fields import MADE_UP_NAMES, SHAPES
 
 # What is shown for each category, and how many unknown fields are named. The
-# report gives the total too.
+# report gives the total too. A name that is cut off is the worst to lose, so
+# there is more room for people.
 MAX_FIELDS_SHOWN: Final = 20
+MAX_PERSONS_SHOWN: Final = 100
 MAX_UNKNOWN_NAMED: Final = 10
 
 _WORD: Final = re.compile(r"[^\W\d_]+")
@@ -47,11 +49,19 @@ _DESCRIPTIONS: Final[Mapping[FileCategoryKey, str]] = MappingProxyType(
         FileCategoryKey.DEVICE: "Names a device, such as a camera, a lens, a phone or a computer.",
         FileCategoryKey.SOFTWARE: "Names the software that made or changed the file.",
         FileCategoryKey.TIME: "Gives a date, a time or a time zone.",
+        FileCategoryKey.LANGUAGE: (
+            "Gives the language that text is marked with, which usually follows the keyboard"
+            " it was typed on."
+        ),
         FileCategoryKey.IDENTIFIER: (
             "Gives an identifier that can link this file to a person, to other copies of it"
             " or to the file it was made from."
         ),
         FileCategoryKey.EDIT_HISTORY: "Records how the file was edited.",
+        FileCategoryKey.DELETED_TEXT: (
+            "Holds text that was deleted or moved in a tracked change and is still in the file."
+        ),
+        FileCategoryKey.HIDDEN_TEXT: "Holds text that the page does not show.",
         FileCategoryKey.FILE_NAME: (
             "Gives the name or folder of a file, which can hold a person's or a project's name."
         ),
@@ -88,7 +98,7 @@ class UnknownFieldError(LookupError):
 
 @dataclass(frozen=True, slots=True)
 class FileFinding:
-    """The fields of one category: the first ones, and how many there are in all."""
+    """The fields of one category: those that are shown, and how many there are in all."""
 
     category: FileCategory
     fields: tuple[Observation, ...]
@@ -163,7 +173,10 @@ def judge(
     findings = tuple(
         FileFinding(
             category=FILE_CATEGORIES[key],
-            fields=tuple(found[key][:MAX_FIELDS_SHOWN]),
+            fields=_shown(
+                found[key],
+                MAX_PERSONS_SHOWN if key is FileCategoryKey.PERSON else MAX_FIELDS_SHOWN,
+            ),
             total_fields=len(found[key]),
         )
         for key in FileCategoryKey
@@ -171,6 +184,24 @@ def judge(
     )
     names = tuple(unknown[:MAX_UNKNOWN_NAMED])
     return findings, UnknownFields(names, len(unknown)) if unknown else None
+
+
+def _shown(fields: list[Observation], limit: int) -> tuple[Observation, ...]:
+    """As many fields as may be shown, in the order of the file.
+
+    One whose value is new comes before one that repeats a value under another name.
+    """
+    if len(fields) <= limit:
+        return tuple(fields)
+    new: list[int] = []
+    repeated: list[int] = []
+    values: set[tuple[str, Value]] = set()
+    for index, each in enumerate(fields):
+        # Where a user makes up the names of fields, the name says something too.
+        value = (each.field if each.kind in MADE_UP_NAMES else "", each.value)
+        (repeated if value in values else new).append(index)
+        values.add(value)
+    return tuple(fields[index] for index in sorted((new + repeated)[:limit]))
 
 
 def gives_nothing_away(observation: Observation) -> bool:

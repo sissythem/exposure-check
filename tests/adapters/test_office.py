@@ -475,6 +475,22 @@ def test_deep_xml_stops_at_a_limit_and_keeps_what_came_before(
     assert found(deep(depth))["person"] == [("dc:creator", OWNER)]
 
 
+def test_a_crowd_of_custom_properties_does_not_push_out_the_author() -> None:
+    package = with_core(excel(), f"<dc:creator>{'Zebedee ' * 30}</dc:creator>")
+    names = (f'<op:property name="{n}"><vt:i4>1</vt:i4></op:property>' for n in range(30_000))
+    package.add(
+        "docProps/custom.xml",
+        xml(f"<op:Properties>{''.join(names)}</op:Properties>"),
+        "application/vnd.openxmlformats-officedocument.custom-properties+xml",
+        by="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties",
+    )
+
+    raw = package.build()
+
+    assert gaps(raw) == {ReadGap.TOO_MUCH_METADATA}
+    assert [field for field, _ in found(raw)["person"]] == ["dc:creator"]
+
+
 def test_more_observations_than_fit_are_a_gap_and_the_first_are_kept() -> None:
     names = "".join(f"<cp:z{number}/>" for number in range(60_000))
 
@@ -542,7 +558,7 @@ def test_changed_bytes_never_stop_the_inspector() -> None:
         assert not is_clean(bytes(changed))
 
 
-def test_a_word_file_has_its_properties_read() -> None:
+def test_a_word_file_has_its_properties_and_its_template_read() -> None:
     package = with_core(word(), f"<dc:creator>{OWNER}</dc:creator>").link(
         f"{OPEN_XML}attachedTemplate",
         "file:///C:\\Users\\zquorn\\memo.dotx",
@@ -561,7 +577,7 @@ def test_a_word_file_has_its_properties_read() -> None:
         "person": [("dc:creator", OWNER)],
         "file_name": [("attachedTemplate", "file:///C:\\Users\\zquorn\\memo.dotx")],
     }
-    assert gaps(package.build()) == {ReadGap.WORD_REVISIONS}
+    assert gaps(package.build()) == set()
 
 
 def test_the_type_of_a_file_is_told_when_every_other_part_is_bad() -> None:

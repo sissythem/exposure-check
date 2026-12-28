@@ -20,6 +20,7 @@ from office_files import (
 from exposure_check.core.file_read import MetadataKind, ReadGap
 from exposure_check.core.office_fields import OFFICE_FIELDS
 
+MAIL = "Mail ida@quornshire.example"
 ACCOUNT = "O:WDG:WDD:(A;;CC;;;S-1-5-21-1-2-3-1001)"
 
 
@@ -53,14 +54,29 @@ BUILDERS: dict[MetadataKind, Callable[[str], Package]] = {
 )
 def test_every_field_of_the_table_is_found_where_it_stands(kind: MetadataKind, field: str) -> None:
     element, _, attribute = field.partition("@")
-    content = f'<{element} {attribute}="{OWNER}"/>' if attribute else f"<{element}>Z</{element}>"
+    # What goes with a link counts only with an account in it.
+    value = MAIL if element == "x:hyperlink" else OWNER
+    content = f'<{element} {attribute}="{value}"/>' if attribute else f"<{element}>Z</{element}>"
 
     raw = BUILDERS[kind](content).build()
 
     ((key, fields),) = found(raw).items()
     assert key == OFFICE_FIELDS[kind][field]
-    assert fields == [(field, OWNER if attribute else "Z")]
+    assert fields == [(field, value if attribute else "Z")]
     assert unknown(raw) == []
+
+
+@pytest.mark.parametrize("attribute", ["tooltip", "location", "display"])
+def test_an_account_beside_a_link_in_a_sheet_is_found(attribute: str) -> None:
+    raw = _sheet(f'<x:hyperlink ref="A1" {attribute}="{MAIL}"/>').build()
+
+    assert found(raw) == {"free_text": [(f"x:hyperlink@{attribute}", MAIL)]}
+
+
+def test_the_place_and_the_tip_of_an_ordinary_link_in_a_sheet_are_no_finding() -> None:
+    link = '<x:hyperlink ref="A1" location="Costs!A1" tooltip="Ida" display="The report"/>'
+
+    assert is_clean(_sheet(link).build())
 
 
 def test_a_sheet_gives_who_made_a_scenario_and_which_accounts_may_edit_a_range() -> None:

@@ -224,25 +224,49 @@ before the run.
     as a palette or a histogram;
   - an address in XMP that is declared and then not used;
   - anything hidden in the pixels or in their compressed data.
-- **Some parts of Office files are named, not read:** tracked changes, comments, hidden text and
-  document settings, such as the source of a mail merge, in Word, until piece 9 of the plan, and the
-  parts that the README lists. The report lists each as not checked. Of the workbook, its sheets and
-  the presentation only a few fields are read. Any other part we call content is not unpacked, so
-  its text, its checksum and anything after its compressed data go unread.
+- **Some parts of Office files are named, not read:** the parts that the README lists. The report
+  lists each as not checked. Of the workbook, its sheets and the presentation only a few fields are
+  read. Any other part we call content is not unpacked, so its text, its checksum and anything after
+  its compressed data go unread.
+- **Some text in Word files is reported though the page shows it.** Word cancels the setting for
+  hidden text when two of the styles that apply have it, and we do not
+  (`design/decisions.md`, 2026-12-28).
 - **Some data in Office files is not noticed,** and a file with it can still exit with code 0:
   - hidden rows, columns, cells and names in Excel, slides or sheets that a relationship leads to and
     that the presentation or workbook does not list, and text in the colour of its background;
   - shapes that are hidden in the Selection Pane, in all three formats;
   - headers and footers, the prompts of data validation, what a filter was set to, and the names that
     macros use for the workbook and its sheets, in Excel;
-  - the address behind a web or e-mail link, and the tip it shows. The reader sees only the text of
-    the link, and the address of a file in a personal OneDrive or SharePoint holds the name of the
-    account;
+  - the address behind a web link, the place in the page it leads to, and the tip it shows, unless it
+    has an e-mail address or a user name in it or is in SharePoint or OneDrive. The reader sees only
+    the text of the link. The title of an old kind of shape in Word is such a tip;
+  - in PowerPoint, the tips of the links on slides, also with an e-mail address in them: of a slide
+    only its first element is read;
   - the names of themes and layouts, which can name an organisation;
   - text in content where no program would put it, such as an attribute of a sheet that Excel ignores;
   - the name of a picture, shape, chart or control, and the alternative text of a picture, shape or
     chart, which can hold the path of the picture's file. A file with a picture is listed as not
     checked, but the report does not name this;
+  - in Word, text that is on the page but hard to see: in the colour of its background, very small,
+    behind a picture, or under a heading that is folded in;
+  - in Word, a header, footer or note that no page uses, such as the header for a first page that has
+    none, and a text box that differs between the copy for new programs and the one for old ones. The
+    changes, deleted text and hidden text in them are reported, and the rest of their text is not;
+  - in Word, the names of styles, lists and fonts, the text that a list puts in front of its items,
+    the full date behind a date control, the name of the gallery a control offers, and a font's name
+    for a symbol. In deleted or hidden text a symbol is shown as a blank;
+  - in Word, the random numbers of paragraphs, comments, lists, controls and building blocks, the
+    languages set for Asian and right-to-left text, and the languages of text in drawings;
+  - in Word, text that a paragraph's style hides when the file gives the style after the text, where no
+    program puts it;
+  - in Word, an element or attribute that is new in a namespace we know. One in the settings, or in
+    the lists that go with comments, is named;
+  - in Word, a bookmark that a person gave a name just like those that programs give, such as `_Ref85`
+    or an underscore and six consonants;
+  - in Word, a few letters among the signs that may not start a line: the small ones of Japanese,
+    which Word lists there itself;
+  - in Word, a part whose type and relationship say it is one kind of text and whose content is
+    another. It is read as what its first element says, and the difference is not reported;
   - the ZIP's own numbers: the system it was made on, file permissions, versions, and the flags that
     say how it was compressed;
   - a number that means something in a field for a count, and in XML the prefixes and an address that
@@ -290,11 +314,23 @@ its first bytes, or from what is in the ZIP, and runs the inspector for that typ
 files have one so far: the report lists any other file as not checked. The other inspectors come in
 later pieces.
 
-The Office inspector (piece 8, `adapters/office.py`) reads document properties, comments in Excel and
-PowerPoint, links out of the file, and a few fields of the workbook, its sheets and the presentation.
+The Office inspector (piece 8, `adapters/office.py`) reads document properties, comments, links out
+of the file, and a few fields of the workbook, its sheets and the presentation.
 `zip_reader.py` accounts for every byte of the ZIP, `office_package.py` follows the relationships
 between its parts, `core/office_parts.py` says what each part is, `core/office_names.py` which names
 programs give to parts, and `core/office_fields.py` what each field gives away.
+
+The parts of a Word file (piece 9) are read together, by `adapters/word_parts.py`: the styles first,
+as they say which text is hidden, then comments, their authors and the settings, then headers, notes
+and the like, the document, and the building blocks last. `word_text.py` reads the text,
+`word_style_reader.py` the styles, `word_layout.py` puts together what was deleted or hidden, and
+`word_codes.py` the codes behind fields.
+
+What a worker answers has a limit of 1 MiB. For an Office file, `core/shares.py` divides it among the
+fields, so that thousands of deletions cannot push out one name or one hidden sentence. The report
+then says that there is more than this version reads. In the core, `word_fields.py` and
+`word_settings.py` say what each field gives away, `field_codes.py` and `links.py` judge codes and
+addresses, and `word_names.py` knows the names that programs give by themselves.
 
 `dev eval-draft` (piece 4) scores the draft read on the invented drafts in `evals/` against gates
 set before any held-back run. None of the four small models tried passes: the best finds 68% of the

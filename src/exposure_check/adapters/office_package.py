@@ -12,7 +12,8 @@ from typing import Final
 from exposure_check.adapters.office_xml import FieldReader, Observe
 from exposure_check.adapters.zip_reader import Part, part_key
 from exposure_check.core.file_read import MetadataKind, Observation, ReadGap, text_value
-from exposure_check.core.office_fields import OTHER_LINK
+from exposure_check.core.links import LinkMeaning, meaning_of_link
+from exposure_check.core.office_fields import EMAIL_LINK, OTHER_LINK
 from exposure_check.core.office_names import USUAL_EXTENSIONS
 from exposure_check.core.office_parts import (
     HYPERLINK,
@@ -23,9 +24,6 @@ from exposure_check.core.office_parts import (
 CONTENT_TYPES_KEY: Final = "[content_types].xml"
 _RELATIONSHIPS_FILE: Final = re.compile(r"((?:.*/)?)_rels/([^/]*)\.rels", re.DOTALL)
 
-# A web or e-mail address that the text links to. A document can have hundreds, so they are
-# left out, though the reader sees only the text of the link.
-_WEB_LINK: Final = re.compile(r"\s*(?:https?://|mailto:)", re.IGNORECASE)
 # A path with nothing in it that leads nowhere, where someone could leave a word.
 _PLAIN_PATH: Final = re.compile(r"(?:/|(?:\.\./)*)[^/.%#?\\][^/%#?\\]*(?:/[^/.%#?\\][^/%#?\\]*)*")
 
@@ -117,10 +115,16 @@ class RelationshipsReader(FieldReader):
         if attributes.get("TargetMode") in {"External", "Internal"}:
             del attributes["TargetMode"]
         if is_outside:
-            if relationship != HYPERLINK or not _WEB_LINK.match(target):
-                self._link(relationship, target)
+            self._lead_out(relationship, target)
         else:
             self._lead_to(relationship, target)
+
+    def _lead_out(self, relationship: str, target: str) -> None:
+        meaning = meaning_of_link(target) if relationship == HYPERLINK else LinkMeaning.OTHER
+        if meaning is LinkMeaning.EMAIL:
+            self._observe(Observation(MetadataKind.LINK, EMAIL_LINK, text_value(target)))
+        elif meaning is not LinkMeaning.WEB:
+            self._link(relationship, target)
 
     def _lead_to(self, relationship: str, target: str) -> None:
         folder = self._source.rpartition("/")[0]

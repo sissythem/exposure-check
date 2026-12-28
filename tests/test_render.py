@@ -161,7 +161,7 @@ def test_a_made_up_field_name_cannot_pass_for_a_line_of_ours() -> None:
 
 
 def test_fields_past_the_shown_ones_are_counted_in_text_and_json() -> None:
-    names = [Observation(MetadataKind.EXIF, "Artist", text_value(f"n{n}")) for n in range(22)]
+    names = [Observation(MetadataKind.EXIF, "Software", text_value(f"n{n}")) for n in range(22)]
     unknown = [Observation(MetadataKind.EXIF, f"0x{n:04x}", text_value("y")) for n in range(12)]
     report = _image_report(*names, *unknown)
 
@@ -177,7 +177,7 @@ def test_fields_past_the_shown_ones_are_counted_in_text_and_json() -> None:
     assert (file["findings"][0]["total_fields"], len(file["findings"][0]["fields"])) == (22, 20)
     assert file["findings"][0]["fields"][0] == {
         "kind": "exif",
-        "field": "Artist",
+        "field": "Software",
         "form": "text",
         "value": "n0",
         "full_length": 2,

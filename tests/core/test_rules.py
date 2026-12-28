@@ -107,10 +107,39 @@ def test_a_field_is_shown_once_for_each_of_its_values() -> None:
     assert unknown is None
 
 
-def test_twenty_fields_are_shown_and_all_are_counted() -> None:
-    (finding,), _ = judge([_field("Artist", str(number)) for number in range(25)])
+@pytest.mark.parametrize(("name", "limit"), [("Software", 20), ("Artist", 100)])
+def test_so_many_fields_are_shown_and_all_are_counted(name: str, limit: int) -> None:
+    (finding,), _ = judge([_field(name, str(number)) for number in range(limit + 5)])
 
-    assert (len(finding.fields), finding.total_fields, finding.fields_left_out) == (20, 25, 5)
+    assert (len(finding.fields), finding.total_fields) == (limit, limit + 5)
+    assert finding.fields_left_out == 5
+
+
+def test_a_new_value_comes_before_one_that_was_shown_under_another_name() -> None:
+    dates = [
+        _field(name, str(number))
+        for number in range(15)
+        for name in ("DateTime", "DateTimeOriginal")
+    ]
+
+    (finding,), _ = judge(dates)
+
+    shown = [(field.field, field.value.shown) for field in finding.fields]
+    # Every value, and what still fits of the rest, in the order of the file.
+    assert {value for _, value in shown} == {str(number) for number in range(15)}
+    assert shown[:11:2] == [("DateTime", str(number)) for number in range(6)]
+    assert shown[1] == ("DateTimeOriginal", "0")
+    assert shown[-1] == ("DateTime", "14")
+    assert (len(shown), finding.total_fields) == (20, 30)
+
+
+def test_custom_properties_with_one_value_are_told_apart_by_their_names() -> None:
+    same = [_field(str(n), "Yes", MetadataKind.CUSTOM_PROPERTY) for n in range(18)]
+    titles = [_field("dc:title", str(n), MetadataKind.OFFICE_PROPERTY) for n in range(10)]
+
+    (finding,), _ = judge([*same, *titles])
+
+    assert [field.field for field in finding.fields[:18]] == [str(n) for n in range(18)]
 
 
 def test_ten_unknown_fields_are_named_once_each_and_all_are_counted() -> None:

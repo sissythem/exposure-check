@@ -3,7 +3,9 @@
 `wording.py` has the rules these sentences follow.
 """
 
-from typing import Literal, assert_never
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Final, Literal, assert_never
 
 from exposure_check.core.file_read import MetadataKind, ReadGap
 
@@ -19,7 +21,6 @@ type ZipGap = Literal[
     ReadGap.UNREACHED_PART,
 ]
 type DocumentGap = Literal[
-    ReadGap.WORD_REVISIONS,
     ReadGap.BINARY_WORKBOOK,
     ReadGap.HIDDEN_PAGES,
     ReadGap.SPEAKER_NOTES,
@@ -42,11 +43,6 @@ type AttachedGap = Literal[
 def office_gap_text(reason: ZipGap | DocumentGap | AttachedGap) -> str:
     """What an Office file holds that was seen and not read."""
     match reason:
-        case ReadGap.WORD_REVISIONS:
-            text = (
-                "this version cannot look for tracked changes, comments, hidden text"
-                " and document settings in Word files yet."
-            )
         case ReadGap.BINARY_WORKBOOK:
             text = "its sheets are in Excel's binary form, which this version cannot read."
         case ReadGap.HIDDEN_PAGES:
@@ -144,6 +140,8 @@ type OfficeKind = Literal[
     MetadataKind.OFFICE_PROPERTY,
     MetadataKind.CUSTOM_PROPERTY,
     MetadataKind.COMMENT,
+    MetadataKind.DOCUMENT,
+    MetadataKind.SETTING,
     MetadataKind.WORKBOOK,
     MetadataKind.SHEET,
     MetadataKind.PRESENTATION,
@@ -154,28 +152,23 @@ type OfficeKind = Literal[
 ]
 
 
+_KIND_NAMES: Final[Mapping[OfficeKind, str]] = MappingProxyType(
+    {
+        MetadataKind.OFFICE_PROPERTY: "Property",
+        MetadataKind.CUSTOM_PROPERTY: "Custom property",
+        MetadataKind.COMMENT: "Comment",
+        MetadataKind.DOCUMENT: "Document",
+        MetadataKind.SETTING: "Setting",
+        MetadataKind.WORKBOOK: "Workbook",
+        MetadataKind.SHEET: "Sheet",
+        MetadataKind.PRESENTATION: "Presentation",
+        MetadataKind.LINK: "Link",
+        MetadataKind.PART: "Part",
+        MetadataKind.PACKAGE: "Package",
+        MetadataKind.ZIP: "ZIP",
+    }
+)
+
+
 def office_kind_name(kind: OfficeKind) -> str:
-    match kind:
-        case MetadataKind.OFFICE_PROPERTY:
-            name = "Property"
-        case MetadataKind.CUSTOM_PROPERTY:
-            name = "Custom property"
-        case MetadataKind.COMMENT:
-            name = "Comment"
-        case MetadataKind.WORKBOOK:
-            name = "Workbook"
-        case MetadataKind.SHEET:
-            name = "Sheet"
-        case MetadataKind.PRESENTATION:
-            name = "Presentation"
-        case MetadataKind.LINK:
-            name = "Link"
-        case MetadataKind.PART:
-            name = "Part"
-        case MetadataKind.PACKAGE:
-            name = "Package"
-        case MetadataKind.ZIP:
-            name = "ZIP"
-        case _:
-            assert_never(kind)
-    return name
+    return _KIND_NAMES[kind]
