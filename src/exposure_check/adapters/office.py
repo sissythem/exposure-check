@@ -27,8 +27,10 @@ from exposure_check.adapters.office_xml import (
     ContentReader,
     PropertyReader,
     RootFoundError,
-    SlideReader,
+    RootReader,
 )
+from exposure_check.adapters.word_findings import WordFindings
+from exposure_check.adapters.word_parts import read_word_parts
 from exposure_check.adapters.xml_reader import XmlProblem, XmlTarget, parse_xml
 from exposure_check.adapters.zip_reader import (
     Part,
@@ -81,8 +83,7 @@ _XML_GAPS: Final = {
     XmlProblem.DOCUMENT_TYPE: ReadGap.REFUSED_XML,
     XmlProblem.TOO_LARGE: ReadGap.TOO_LARGE_PART,
 }
-# Every Word file has this gap, so it does not say that one of its parts was listed.
-_LISTED: Final = frozenset(ReadGap) - {ReadGap.WORD_REVISIONS}
+_LISTED: Final = frozenset(ReadGap)
 _CONTENT_KINDS: Final = {
     PartReading.WORKBOOK: MetadataKind.WORKBOOK,
     PartReading.PRESENTATION: MetadataKind.PRESENTATION,
@@ -153,6 +154,8 @@ class _Inspector(Collector):
         # Sheets come last: a large one must not use up the limit that the properties need.
         for part, reading in sorted(readings, key=lambda each: each[1] is PartReading.SHEET):
             self._read_part(part, reading)
+        word_parts = [part for part, reading in readings if reading is PartReading.WORD]
+        read_word_parts(word_parts, WordFindings(self._take, self.gaps), self._read_xml)
         for observation in self._archive.notes.observations:
             self._take(observation)
 
@@ -307,15 +310,18 @@ class _Inspector(Collector):
                 self.gaps.add(ReadGap.MEDIA)
                 size = bytes_value(part.size)
                 self._take(Observation(MetadataKind.PREVIEW, PreviewPlace.DOCUMENT, size))
+            case PartReading.WORD:
+                # These depend on each other, so they are read together.
+                pass
 
     def _read_slide(self, part: Part) -> None:
-        slide = SlideReader()
+        slide = RootReader()
         with suppress(RootFoundError):
             self._read_xml(part, slide)
         if slide.is_hidden:
             self.gaps.add(ReadGap.HIDDEN_PAGES)
-        if slide.root not in {"", SLIDE}:
-            self._take(Observation(MetadataKind.PACKAGE, slide.root, text_value("")))
+        if slide.name not in {"", SLIDE}:
+            self._take(Observation(MetadataKind.PACKAGE, slide.name, text_value("")))
 
     def _read_xml(self, part: Part, target: XmlTarget) -> None:
         """Parse one part. One that cannot be read was listed when the ZIP was."""

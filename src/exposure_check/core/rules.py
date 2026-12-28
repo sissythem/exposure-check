@@ -47,11 +47,19 @@ _DESCRIPTIONS: Final[Mapping[FileCategoryKey, str]] = MappingProxyType(
         FileCategoryKey.DEVICE: "Names a device, such as a camera, a lens, a phone or a computer.",
         FileCategoryKey.SOFTWARE: "Names the software that made or changed the file.",
         FileCategoryKey.TIME: "Gives a date, a time or a time zone.",
+        FileCategoryKey.LANGUAGE: (
+            "Gives the language that text is marked with, which usually follows the keyboard"
+            " it was typed on."
+        ),
         FileCategoryKey.IDENTIFIER: (
             "Gives an identifier that can link this file to a person, to other copies of it"
             " or to the file it was made from."
         ),
         FileCategoryKey.EDIT_HISTORY: "Records how the file was edited.",
+        FileCategoryKey.DELETED_TEXT: (
+            "Holds text that was deleted or moved in a tracked change and is still in the file."
+        ),
+        FileCategoryKey.HIDDEN_TEXT: "Holds text that the page does not show.",
         FileCategoryKey.FILE_NAME: (
             "Gives the name or folder of a file, which can hold a person's or a project's name."
         ),

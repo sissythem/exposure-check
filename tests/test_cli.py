@@ -11,8 +11,9 @@ from typing import Any, BinaryIO, Protocol
 import click
 import httpx
 import pytest
-from office_files import Entry, word, zip_file
+from office_files import DOCUMENT, OPEN_XML, Entry, word, zip_file
 from typer.testing import CliRunner
+from word_files import paragraph, run
 
 from exposure_check.adapters import ollama, supervisor
 from exposure_check.cli import app
@@ -438,7 +439,8 @@ def test_a_file_that_was_not_read_says_why_and_a_scan_still_lists_its_dots(
 
 
 @pytest.mark.parametrize(
-    ("example", "expected"), [("examples/photo.jpg", 1), ("examples/memo.xlsx", 3)]
+    ("example", "expected"),
+    [("examples/photo.jpg", 1), ("examples/memo.xlsx", 3), ("examples/minutes.docx", 3)],
 )
 def test_an_example_file_gives_what_its_readme_shows(
     example: str, expected: int, monkeypatch: pytest.MonkeyPatch
@@ -459,16 +461,36 @@ PLAIN_PNG = bytes.fromhex(
 )
 
 
-def test_an_image_with_no_metadata_exits_0_and_is_no_clearance(tmp_path: Path) -> None:
-    path = tmp_path / "plain.png"
-    path.write_bytes(PLAIN_PNG)
+@pytest.mark.parametrize(
+    ("name", "raw", "file_type"),
+    [
+        ("plain.png", PLAIN_PNG, "PNG image"),
+        ("memo.docx", word(paragraph(run("The bridge is old."))).build(), "Word file"),
+    ],
+)
+def test_a_file_with_nothing_to_report_exits_0_and_is_no_clearance(
+    name: str, raw: bytes, file_type: str, tmp_path: Path
+) -> None:
+    path = tmp_path / name
+    path.write_bytes(raw)
 
     exit_code, output = _run(str(path))
 
     assert exit_code == 0
     assert output == (
-        f"{path} (PNG image)\n  Nothing was found in what was checked.\n\n{NOT_A_CLEARANCE}\n"
+        f"{path} ({file_type})\n  Nothing was found in what was checked.\n\n{NOT_A_CLEARANCE}\n"
     )
+
+
+def _word_file_with_a_workbook_in_it() -> bytes:
+    package = word(paragraph(run("The bridge is old.")))
+    package.defaults["xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return package.add(
+        "word/embeddings/Microsoft_Excel_Worksheet.xlsx",
+        b"An invented workbook",
+        by=f"{OPEN_XML}package",
+        source=DOCUMENT,
+    ).build()
 
 
 @pytest.mark.parametrize(
@@ -497,12 +519,12 @@ def test_an_image_with_no_metadata_exits_0_and_is_no_clearance(tmp_path: Path) -
         ),
         pytest.param(
             "memo.docx",
-            word().build(),
+            _word_file_with_a_workbook_in_it(),
             "(Word file)\n"
             "  Nothing was found in what was checked.\n"
-            "  Not checked: this version cannot look for tracked changes, comments, hidden text"
-            " and document settings in Word files yet.\n",
-            id="a plain Word file",
+            "  Not checked: it holds other files, such as documents or fonts, which were not"
+            " opened.\n",
+            id="a Word file with a workbook in it",
         ),
     ],
 )
@@ -569,8 +591,6 @@ READ_GAPS = {
     ReadGap.MISSING_PART: "it refers to a part that is not in the file.",
     ReadGap.UNREACHED_PART: "it has a part that nothing in the document leads to, such as a page"
     " left over from an earlier version.",
-    ReadGap.WORD_REVISIONS: "this version cannot look for tracked changes, comments, hidden text"
-    " and document settings in Word files yet.",
     ReadGap.BINARY_WORKBOOK: "its sheets are in Excel's binary form, which this version cannot"
     " read.",
     ReadGap.HIDDEN_PAGES: "it has hidden sheets or slides. Unhide them to see what they show.",

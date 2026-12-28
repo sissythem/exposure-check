@@ -4,10 +4,11 @@ A field is an element, or an attribute as `element@attribute`. Every text and
 attribute comes out, so that the core can say which of them it does not know.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Final, NamedTuple
 
-from exposure_check.adapters.xml_reader import TooLargeXmlError, XmlTarget, short_name
+from exposure_check.adapters.office_namespaces import PREFIXES, attribute_field, name_of
+from exposure_check.adapters.xml_reader import TooLargeXmlError, XmlTarget
 from exposure_check.core.field_table import words
 from exposure_check.core.file_read import MetadataKind, Observation, text_value
 from exposure_check.core.office_fields import OFFICE_FIELDS
@@ -16,49 +17,6 @@ type Observe = Callable[[Observation], None]
 
 # Each open element takes some two hundred bytes. Real parts are under twenty deep.
 MAX_DEPTH: Final = 10_000
-
-_OPEN_XML: Final = "http://schemas.openxmlformats.org/"
-_STRICT: Final = "http://purl.oclc.org/ooxml/"
-_MICROSOFT: Final = "http://schemas.microsoft.com/office/"
-
-# A file may bind any prefix to any namespace, so these are ours. The Strict
-# form of a namespace means the same as the usual one.
-_PREFIXES: Final[Mapping[str, str]] = {
-    "http://www.w3.org/XML/1998/namespace": "xml",
-    "http://www.w3.org/2001/XMLSchema-instance": "xsi",
-    f"{_OPEN_XML}markup-compatibility/2006": "mc",
-    f"{_OPEN_XML}package/2006/content-types": "ct",
-    f"{_OPEN_XML}package/2006/relationships": "rel",
-    f"{_OPEN_XML}package/2006/metadata/core-properties": "cp",
-    "http://purl.org/dc/elements/1.1/": "dc",
-    "http://purl.org/dc/terms/": "dcterms",
-    f"{_OPEN_XML}officeDocument/2006/extended-properties": "ep",
-    f"{_STRICT}officeDocument/extendedProperties": "ep",
-    f"{_OPEN_XML}officeDocument/2006/custom-properties": "op",
-    f"{_STRICT}officeDocument/customProperties": "op",
-    f"{_OPEN_XML}officeDocument/2006/docPropsVTypes": "vt",
-    f"{_STRICT}officeDocument/docPropsVTypes": "vt",
-    f"{_OPEN_XML}officeDocument/2006/relationships": "r",
-    f"{_STRICT}officeDocument/relationships": "r",
-    f"{_OPEN_XML}spreadsheetml/2006/main": "x",
-    f"{_STRICT}spreadsheetml/main": "x",
-    f"{_OPEN_XML}drawingml/2006/spreadsheetDrawing": "xdr",
-    f"{_STRICT}drawingml/spreadsheetDrawing": "xdr",
-    f"{_OPEN_XML}drawingml/2006/main": "a",
-    f"{_STRICT}drawingml/main": "a",
-    f"{_OPEN_XML}presentationml/2006/main": "p",
-    f"{_STRICT}presentationml/main": "p",
-    f"{_MICROSOFT}spreadsheetml/2009/9/main": "x14",
-    f"{_MICROSOFT}spreadsheetml/2010/11/ac": "x15ac",
-    f"{_MICROSOFT}spreadsheetml/2014/revision": "xr",
-    f"{_MICROSOFT}spreadsheetml/2018/threadedcomments": "tc",
-    f"{_MICROSOFT}spreadsheetml/2020/threadedcomments2": "tc2",
-    f"{_MICROSOFT}powerpoint/2010/main": "p14",
-    f"{_MICROSOFT}powerpoint/2012/main": "p15",
-    f"{_MICROSOFT}powerpoint/2018/8/main": "p188",
-    f"{_MICROSOFT}drawing/2013/main/command": "ac",
-    f"{_MICROSOFT}powerpoint/2013/main/command": "pc",
-}
 
 _COMMENT_ROOTS: Final = words(
     "x:comments tc:ThreadedComments tc:personList p:cmAuthorLst p:cmLst p188:authorLst p188:cmLst"
@@ -81,15 +39,6 @@ _VALUE_TYPES: Final = frozenset(
 _COUNTS: Final = frozenset(
     f"vt:{name}" for name in words("i1 i2 i4 i8 int ui1 ui2 ui4 ui8 uint bool")
 )
-
-
-def name_of(tag: str) -> str:
-    return short_name(tag, _PREFIXES)
-
-
-def attribute_field(element: str, attribute: str) -> str:
-    """The name of an attribute's field. One from another namespace has a name of its own."""
-    return attribute if ":" in attribute else f"{element}@{attribute}"
 
 
 class _Open(NamedTuple):
@@ -221,7 +170,7 @@ def _wanted(kind: MetadataKind) -> dict[str, str]:
     names = {field.partition("@")[0] for field in OFFICE_FIELDS[kind]} | {_SHEET_IN_LIST}
     return {
         f"{{{address}}}{name.removeprefix(f'{prefix}:')}": name
-        for address, prefix in _PREFIXES.items()
+        for address, prefix in PREFIXES.items()
         for name in names
         if name.startswith(f"{prefix}:")
     }
@@ -293,14 +242,15 @@ SLIDE: Final = "p:sld"
 _FALSE: Final = frozenset({"0", "false"})
 
 
-class SlideReader(XmlTarget):
-    """Reads the first element of a slide, which says whether the slide is hidden."""
+class RootReader(XmlTarget):
+    """Reads the first element of a part, which says what the part is."""
 
     def __init__(self) -> None:
-        self.root = ""
+        self.name = ""
+        # For a slide.
         self.is_hidden = False
 
     def start(self, tag: str, attributes: dict[str, str], /) -> None:
-        self.root = name_of(tag)
+        self.name = name_of(tag)
         self.is_hidden = attributes.get("show", "1").strip() in _FALSE
         raise RootFoundError

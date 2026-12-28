@@ -84,10 +84,6 @@ def test_a_binary_workbook_is_a_gap() -> None:
     assert gaps(raw) == {ReadGap.BINARY_WORKBOOK}
 
 
-def test_a_word_file_always_has_the_gap_for_what_this_version_does_not_look_for() -> None:
-    assert gaps(word().build()) == {ReadGap.WORD_REVISIONS}
-
-
 @pytest.mark.parametrize("suffix", ["", "-template"])
 def test_an_open_document_file_is_told_and_not_inspected(suffix: str) -> None:
     kind = f"application/vnd.oasis.opendocument.text{suffix}".encode()
@@ -303,8 +299,31 @@ def test_a_link_out_of_the_file_is_a_finding(link_type: str, target: str) -> Non
     assert found(raw)["file_name"] == [(link_type.rpartition("/")[2], target)]
 
 
-@pytest.mark.parametrize("target", ["https://quornshire.example/", "mailto:a@quornshire.example"])
-def test_a_web_link_in_the_text_is_no_finding(target: str) -> None:
+@pytest.mark.parametrize(
+    ("target", "category", "field"),
+    [
+        ("mailto:mabel@quornshire.example", "contact", "mailto"),
+        (
+            "https://quornshire-my.sharepoint.com/personal/zquorn/memo.docx",
+            "file_name",
+            "hyperlink",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("build", "source"), [(excel, SHEET), (powerpoint, PRESENTATION), (word, DOCUMENT)]
+)
+def test_a_link_in_the_text_that_holds_an_account_is_a_finding(
+    build: Callable[[], Package], source: str, target: str, category: str, field: str
+) -> None:
+    raw = build().link(f"{OPEN_XML}hyperlink", target, source=source, mode="External").build()
+
+    assert found(raw) == {category: [(field, target)]}
+    assert gaps(raw) == set()
+
+
+def test_any_other_web_link_in_the_text_is_no_finding() -> None:
+    target = "https://quornshire.example/"
     raw = excel().link(f"{OPEN_XML}hyperlink", target, source=SHEET, mode="External").build()
 
     assert is_clean(raw)
@@ -459,7 +478,7 @@ def test_a_declaration_in_other_capitals_than_the_part_is_nothing() -> None:
 def test_a_part_of_a_word_file_is_named_when_no_program_gives_it_that_name() -> None:
     raw = word().add(
         "word/Zebedee.xml",
-        b"<a/>",
+        xml("<w:styles/>"),
         f"{VND}wordprocessingml.styles+xml",
         by=f"{OPEN_XML}styles",
         source=DOCUMENT,
@@ -668,14 +687,6 @@ EMBEDDED = f"{VND}oleObject"
             f"{VND}presentationml.tags+xml",
             "tags",
             ReadGap.ADD_IN_DATA,
-        ),
-        (
-            word,
-            DOCUMENT,
-            "word/comments.xml",
-            f"{VND}wordprocessingml.comments+xml",
-            "comments",
-            ReadGap.WORD_REVISIONS,
         ),
     ],
 )

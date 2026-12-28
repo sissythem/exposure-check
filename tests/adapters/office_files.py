@@ -156,6 +156,21 @@ _NAMESPACES: Final = {
     "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
     "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
     "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
+    "m": "http://schemas.openxmlformats.org/officeDocument/2006/math",
+    "sl": "http://schemas.openxmlformats.org/schemaLibrary/2006/main",
+    "v": "urn:schemas-microsoft-com:vml",
+    "o": "urn:schemas-microsoft-com:office:office",
+    "wp": "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+    "wp15": "http://schemas.microsoft.com/office/word/2012/wordprocessingDrawing",
+    "wps": "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+    "w14": "http://schemas.microsoft.com/office/word/2010/wordml",
+    "w15": "http://schemas.microsoft.com/office/word/2012/wordml",
+    "w16": "http://schemas.microsoft.com/office/word/2018/wordml",
+    "w16cex": "http://schemas.microsoft.com/office/word/2018/wordml/cex",
+    "w16cid": "http://schemas.microsoft.com/office/word/2016/wordml/cid",
+    "w16du": "http://schemas.microsoft.com/office/word/2023/wordml/word16du",
+    "cr": "http://schemas.microsoft.com/office/comments/2020/reactions",
     "xr": "http://schemas.microsoft.com/office/spreadsheetml/2014/revision",
     "x15ac": "http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac",
     "x14": "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main",
@@ -330,10 +345,10 @@ def powerpoint(
     )
 
 
-def word(*, main_type: str = f"{VND}wordprocessingml.document.main+xml") -> Package:
-    """A document with no text."""
-    body = xml("<w:document><w:body/></w:document>")
-    return Package().add(DOCUMENT, body, main_type, by=f"{OPEN_XML}officeDocument")
+def word(body: str = "", *, main_type: str = f"{VND}wordprocessingml.document.main+xml") -> Package:
+    """A document, with no text unless a test gives it some."""
+    document = xml(f"<w:document><w:body>{body}</w:body></w:document>")
+    return Package().add(DOCUMENT, document, main_type, by=f"{OPEN_XML}officeDocument")
 
 
 def with_core(package: Package, properties: str) -> Package:
