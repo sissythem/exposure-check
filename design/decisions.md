@@ -1579,3 +1579,90 @@ blank author would otherwise go unmentioned.
 XML can shrink a hundred times.
 
 **Overlapping entries,** as in some ZIP bombs, are listed as entries that disagree.
+
+## 2026-12-28: Word files are read in full, so they are no longer always listed as not checked
+
+**Chosen:** every part that can hold Word text is read: the document, headers, footers, footnotes,
+endnotes, comments, building blocks (the glossary), styles, numbering, fonts and web settings. Text
+boxes sit inside those parts. The first element of a part says what it is, and the Strict namespace
+means the same as the usual one. This replaces "every Word file is listed as not checked for changes,
+comments and hidden text", and that reason is gone from the report.
+
+**Two ways of reading:**
+
+- _The settings, comments, and the parts that go with comments_ (their authors, dates and replies)
+  have few fields, so each is in the table, and any other is named as unknown.
+- _The text and formatting_ have some six hundred elements. We took from the ISO/IEC 29500 schema
+  every attribute that can hold free text, a name, a date or an identifier, and decided on each. What
+  is not reported is in the known gaps. An element or attribute from a namespace we do not know is
+  named as unknown, so that a new feature of Word does not pass in silence.
+
+**The order:** styles come first, because they say which text is hidden, also in a comment. Then
+comments, their authors and the settings, and the document itself last. The text can use up the
+limits, and the names must come before it.
+
+**The limit stays:** 16 MiB for one part. A larger text is read up to there, what was found is kept,
+and the rest is listed as not checked.
+
+## 2026-12-28: what is shown of tracked changes, deleted text and hidden text
+
+**Tracked changes:** the author and date of every change, whatever it is a change to, with the time in
+UTC that newer versions add: next to the local time it gives the time zone. Inserted text is on the
+page, so it is not repeated.
+
+**Deleted and moved text** is shown, as the overview says, with a category of its own. Pieces of one
+passage are put together, up to the end of the paragraph. The limits are those of every other field:
+300 characters of a passage, and the first twenty passages with the number of all of them. Both the
+old and the new place of a moved passage are in the file; only the old one is shown.
+
+**Hidden text** is what the page does not show, also with its own category:
+
+- _text formatted as hidden_, on the text itself or through a style. A text is taken as hidden when
+  the formatting on it says so, or when that says nothing and any style that applies does: character,
+  paragraph, table, the default ones and what each is based on. Word cancels the setting when two of
+  the styles have it. We do not, so such a text is reported though Word shows it: that is the safe
+  mistake. Styles of the document and of its building blocks count together;
+- _building blocks_, which are saved texts that a template offers.
+
+What is hidden only in web view (`w:webHidden`) is on the page. A hidden paragraph mark has no text.
+
+**Field codes** are instructions behind a text, such as the path of a linked picture, or a citation
+manager's record with the number of the user's account. A code is reported as free text unless it is
+one of Word's own with nothing personal in it, such as a page number. The data that some add-ins keep
+in a field is encoded, and is listed as data from add-ins. The one exception is what Word itself keeps
+for a link to a place in the document, whose bytes are always the same.
+
+**Other names a page does not show** are free text too: bookmarks that no program makes by itself, the
+names and tags of content controls, the choices and help texts of form fields, and smart tags. Who may
+edit a protected passage counts as a person.
+
+## 2026-12-28: session numbers, document identifiers and languages in Word
+
+**Session numbers (rsids):** Word gives every editing session a random number and marks text with it.
+Two files that share some come from one original. All different numbers of a file go on one line, from
+the settings and the text, cut like any other text. A finding for each would push other identifiers
+out of the twenty that are shown.
+
+**The document's identifiers** (`w14:docId`, `w15:docId`) are reported too. So nearly every file saved
+by Word exits with 1, also after its names were removed. That is true: the numbers do link copies.
+
+**Not reported:** the random numbers of paragraphs, comments and lists. They link copies in the same
+way, there is one for each paragraph, and the session numbers already say it.
+
+**Languages:** each different language that the text is marked with is shown once, with a category of
+its own. Word sets it from the keyboard, so English text marked as Greek says something about who
+typed it. The settings for Asian and right-to-left text are left out: Word fills in defaults such as
+Arabic in documents that have none.
+
+## 2026-12-28: links that hold an account are reported
+
+**Chosen:** in all three formats, the address behind a link in the text is now reported when it is an
+e-mail address, or a web address that holds an account or an organisation's storage: one with an
+e-mail address or a user name in it, or in SharePoint or OneDrive. Outlook rewrites links so that they
+hold the address of whoever received them. This narrows "links out of the file" of 2026-12-27, which
+left out every web and e-mail address.
+
+The tip that a link shows is reported when it holds one of these.
+
+**Still left out:** any other web address or tip. A document can have hundreds, and most are its sources. That
+stays a known gap.
