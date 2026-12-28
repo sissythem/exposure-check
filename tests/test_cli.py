@@ -571,7 +571,7 @@ READ_GAPS = {
     ReadGap.TOO_MANY_PICTURES: "it holds more pictures than this version reads,"
     " so the rest were not read.",
     ReadGap.TOO_MUCH_METADATA: "it has more metadata than this version reads,"
-    " so the rest was not read.",
+    " so some of it is missing here.",
     ReadGap.UNUSED_DATA: "its EXIF holds data that no field points to,"
     " which this version cannot read.",
     ReadGap.DATA_AFTER_END: "it has data after the end of the image,"

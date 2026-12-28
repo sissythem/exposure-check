@@ -224,6 +224,8 @@ CONTENT_TYPES: Final[Mapping[str, PartMeaning]] = _lowered(
     _rows(
         ReadGap.ADD_IN_DATA,
         f"{_MS_OFFICE}webextension+xml {_MS_OFFICE}webextensiontaskpanes+xml"
+        # What Word's own online services found in the text.
+        f" {_MS_OFFICE}intelligence2+xml"
         f" {_MS_EXCEL}customDataProperties+xml application/binary",
     ),
     _rows(
@@ -270,7 +272,8 @@ CONTENT_TYPES: Final[Mapping[str, PartMeaning]] = _lowered(
         "mp4 mpeg mpg avi x-msvideo msvideo quicktime x-ms-wmv x-ms-asf x-m4v webm unknown",
         before="video/",
     ),
-    _rows(ReadGap.MEDIA, "model/gltf-binary"),
+    # Drawings made with a pen, in Word.
+    _rows(ReadGap.MEDIA, "model/gltf-binary application/inkml+xml"),
 )
 
 # Transitional and Strict addresses, and Microsoft's own. In lower case: some
@@ -357,7 +360,8 @@ RELATIONSHIPS: Final[Mapping[str, PartMeaning]] = _table(
         "tags customProperty ms:2007/relationships/customData"
         " ms:2007/relationships/customDataProps ms:2011/relationships/webextension"
         " ms:2011/relationships/webextensiontaskpanes ms:2006/relationships/ui/extensibility"
-        " ms:2007/relationships/ui/extensibility ms:2006/relationships/ui/userCustomization",
+        " ms:2007/relationships/ui/extensibility ms:2006/relationships/ui/userCustomization"
+        " ms:2020/10/relationships/intelligence",
     ),
     _rows(
         ReadGap.COPIED_DATA,

@@ -84,12 +84,64 @@ def test_the_author_of_a_change_is_shown_whatever_was_changed(content: str, fiel
     assert found(word(content).build()) == {"person": [(field, OWNER)]}
 
 
+def test_an_example_of_word_that_somebody_deleted_is_deleted_text() -> None:
+    raw = word(paragraph(deleted("Choose an item.", ""))).build()
+
+    assert found(raw) == {"deleted_text": [("w:delText", "Choose an item.")]}
+
+
+@pytest.mark.parametrize(
+    ("element", "between"),
+    [("w:tab", "\t"), ("w:ptab", "\t"), ("w:br", "\n"), ("w:cr", "\n"), ("w:noBreakHyphen", "-")],
+)
+def test_what_stands_between_two_deleted_words_is_kept(element: str, between: str) -> None:
+    words = f"<w:delText>Ask</w:delText><{element}/><w:delText>Ida</w:delText>"
+
+    raw = word(paragraph(f"<w:del><w:r>{words}</w:r></w:del>")).build()
+
+    assert found(raw) == {"deleted_text": [("w:delText", f"Ask{between}Ida")]}
+
+
+def test_a_table_in_a_deleted_row_is_deleted() -> None:
+    row = "<w:tbl><w:tr><w:trPr><w:del/></w:trPr><w:tc>{}</w:tc></w:tr></w:tbl>"
+
+    raw = word(row.format(table(paragraph(run("Ask Ida"))))).build()
+
+    assert found(raw) == {"deleted_text": [("w:delText", "Ask Ida")]}
+
+
+def test_text_that_a_conflict_between_two_authors_deleted_is_deleted() -> None:
+    raw = word(paragraph(f"<w14:conflictDel>{run('Ask Ida')}</w14:conflictDel>")).build()
+
+    assert found(raw) == {"deleted_text": [("w:delText", "Ask Ida")]}
+
+
+def test_each_author_and_time_is_shown_once_with_the_first_change_that_has_it() -> None:
+    later = CHANGE.replace("2026-12-21", "2026-12-22")
+    body = paragraph(f"<w:ins {CHANGE}>{run('Z')}</w:ins>", f"<w:del {later}/>")
+    comment = f"<w:comment {CHANGE}>{paragraph(f'<w:ins {CHANGE}/>')}</w:comment>"
+
+    raw = with_part(word(body), "w:comments", comment).build()
+
+    assert found(raw) == {
+        "person": [("w:comment@author", OWNER), ("w:ins@author", OWNER)],
+        "time": [
+            ("w:comment@date", WHEN),
+            ("w:ins@date", WHEN),
+            ("w:del@date", WHEN.replace("2026-12-21", "2026-12-22")),
+        ],
+    }
+
+
 def test_the_time_in_utc_is_shown_beside_the_local_one() -> None:
     change = f'{CHANGE} w16du:dateUtc="2026-12-21T14:05:00Z"'
 
     raw = word(paragraph(f"<w:ins {change}>{run('Z')}</w:ins>")).build()
 
     assert found(raw)["time"] == [("w:ins@date", WHEN), ("w16du:dateUtc", "2026-12-21T14:05:00Z")]
+    # The same time twice says that the time zone is that of UTC.
+    same = f'<w:ins {CHANGE} w16du:dateUtc="{WHEN}"/>'
+    assert found(word(paragraph(same)).build())["time"][1] == ("w16du:dateUtc", WHEN)
 
 
 def _removed(content: str) -> list[tuple[str, str]]:

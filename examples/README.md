@@ -105,10 +105,7 @@ examples/minutes.docx (Word file)
     Comment w:comment@initials: "MT"
     Comment w15:person@author: "Mabel Tansy"
     Document w:ins@author: "Zebedee Quorn"
-    Document w:del@author: "Zebedee Quorn"
     Document w:moveFromRangeStart@author: "Mabel Tansy"
-    Document w:moveFrom@author: "Mabel Tansy"
-    Document w:moveTo@author: "Mabel Tansy"
   Found: Gives a way to reach someone, such as an address, a telephone number or a website.
     Comment w15:presenceInfo@userId: "S::mabel@quornshire.example::85"
   Found: Names the software that made or changed the file.
@@ -116,11 +113,8 @@ examples/minutes.docx (Word file)
   Found: Gives a date, a time or a time zone.
     Comment w:comment@date: "2026-12-22T09:12:00Z"
     Document w:ins@date: "2026-12-21T16:05:00Z"
-    Document w:del@date: "2026-12-21T16:05:00Z"
     Document w:moveFromRangeStart@date: "2026-12-22T09:12:00Z"
     Document w16du:dateUtc: "2026-12-22T07:12:00Z"
-    Document w:moveFrom@date: "2026-12-22T09:12:00Z"
-    Document w:moveTo@date: "2026-12-22T09:12:00Z"
   Found: Gives the language that text is marked with, which usually follows the keyboard it was typed on.
     Document w:lang@val: "en-GB"
     Document w:lang@val: "el-GR"
@@ -147,8 +141,9 @@ examples/minutes.docx (Word file)
 A run with no findings is not a clearance: these files and this text may still expose a source.
 ```
 
-A name such as `w:del@author` is that of the field in the file: here the author of a deletion.
-Inserted text is not repeated, because the page shows it.
+A name such as `w:ins@author` is that of the field in the file: here the author of an insertion. Each
+author and each time of the tracked changes is shown once, with the first change that has it: Zebedee
+Quorn also made the deletion. Inserted text is not repeated, because the page shows it.
 
 `uv run --locked python tests/adapters/word_files.py examples/minutes.docx` makes the document again.
 
@@ -192,7 +187,9 @@ Add `--json` to any of these commands. The fields are:
   each with its `kind` and its name as `field`.
 - `findings` of a file: left out when nothing was found and the file was not inspected or is
   damaged. An empty list means that nothing was found in what was checked. Each finding has a
-  `category`, its `description`, `total_fields` and the first twenty `fields`. A field has its `kind`
+  `category`, its `description`, `total_fields` and up to twenty `fields`, or up to 100 that name or
+  describe a person or an organisation. Where there are more, a value that is not shown yet goes
+  before one that repeats, and the order is that of the file. A field has its `kind`
   (such as `exif`), its name as `field`, its `value`, the `form` of the value and its `full_length`:
   - `text`: up to 300 characters, and `full_length` counts all of them;
   - `numbers`: numbers separated by commas, such as a position;

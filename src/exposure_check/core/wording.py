@@ -187,7 +187,7 @@ def _limit_text(
         case ReadGap.TOO_MANY_PICTURES:
             return "it holds more pictures than this version reads, so the rest were not read."
         case ReadGap.TOO_MUCH_METADATA:
-            return "it has more metadata than this version reads, so the rest was not read."
+            return "it has more metadata than this version reads, so some of it is missing here."
         case _:
             assert_never(reason)
 

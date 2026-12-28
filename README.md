@@ -73,18 +73,20 @@ In Word, Excel and PowerPoint files, with or without macros:
 - the authors, dates and text of comments;
 - the target of each link out of the file, such as a template's path. Of the web addresses that the
   text links to, only those with an e-mail address or a user name in them, or in SharePoint or
-  OneDrive;
+  OneDrive. The same goes for the place in a page that a link leads to and for the tip it shows, in
+  Word and Excel;
 - the dates and comments of the parts inside the file, and the names of those parts that no program
   gives by itself. A part that is listed as not checked is not named as well, unless its name is
   written in an odd way.
 
 In Word, also:
 
-- who made each tracked change and when, and the text that was deleted or moved and is still there;
-- text that the page does not show: hidden by its own formatting or by a style, or saved as a
-  building block;
+- who made tracked changes and when, each name and time once, and the text that was deleted or moved
+  and is still there;
+- text that the page does not show: hidden by its own formatting or by a style, in an invisible part
+  of an equation, or saved as a building block;
 - the codes behind fields, unless they are Word's own with nothing personal in them, such as a page
-  number;
+  number or the name of the author, which the page shows;
 - names and texts that the page does not show, such as bookmarks, content controls, and the choices
   of a form;
 - settings, such as the source of a mail merge and document variables;

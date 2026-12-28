@@ -172,3 +172,11 @@ def attribute_field(element: str, attribute: str) -> str:
     if is_own or (prefix == "w" and around in _NEWER_IN_WORD):
         return f"{element}@{name}"
     return attribute
+
+
+def attribute_value(attributes: Mapping[str, str], wanted: str = "val") -> str:
+    """An attribute, whether it has the usual namespace, the Strict one or none."""
+    for attribute, value in attributes.items():
+        if attribute.rpartition("}")[2] == wanted:
+            return value
+    return ""

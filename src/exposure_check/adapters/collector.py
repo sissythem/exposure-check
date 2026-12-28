@@ -19,6 +19,17 @@ class FullError(Exception):
     """The result holds as much as it may."""
 
 
+def room_for_observations() -> int:
+    """How many bytes all observations of one file may take."""
+    return _MAX_OBSERVED_BYTES
+
+
+def with_short_name(observation: Observation) -> Observation:
+    """A file can give a field any name, or none."""
+    field = observation.field[:MAX_TEXT_LENGTH] or "(no name)"
+    return Observation(observation.kind, field, observation.value)
+
+
 class Collector:
     def __init__(self) -> None:
         self.gaps: set[ReadGap] = set()
@@ -31,9 +42,7 @@ class Collector:
         return Inspection(tuple(self._observations), gaps)
 
     def observe(self, observation: Observation) -> None:
-        # A file can give a field any name, or none.
-        field = observation.field[:MAX_TEXT_LENGTH] or "(no name)"
-        kept = Observation(observation.kind, field, observation.value)
+        kept = with_short_name(observation)
         self._bytes_left -= encoded_length(kept)
         if self._bytes_left < 0:
             raise FullError

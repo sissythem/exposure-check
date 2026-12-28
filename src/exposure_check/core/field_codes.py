@@ -31,8 +31,10 @@ _CASES: Final = words(
 )
 # Numbers, a range of heading levels, punctuation, and the heading of an index.
 _PLAIN: Final = re.compile(r"[0-9]{1,6}(?:-[0-9]{1,6})?|[^\w\s]{0,3}|\s{0,3}|A")
+# A code that Word writes is far shorter. Taking one of millions of characters apart costs too much.
+_MAX_CODE_LENGTH: Final = 10_000
 _SUM: Final = re.compile(
-    r"=\s*(?:SUM|AVERAGE|COUNT|MAX|MIN|PRODUCT)\((?:ABOVE|BELOW|LEFT|RIGHT)\)", re.IGNORECASE
+    r"\s*=\s*(?:SUM|AVERAGE|COUNT|MAX|MIN|PRODUCT)\((?:ABOVE|BELOW|LEFT|RIGHT)\)", re.IGNORECASE
 )
 _BUILT_IN_STYLE: Final = re.compile(r"[1-9]|(?:Heading|heading) [1-9]|Title|Subtitle")
 _SYMBOL_FONT: Final = re.compile(r"[0-9]{1,6}|Symbol|Wingdings(?: [23])?|Webdings")
@@ -57,6 +59,11 @@ def _is_plain(argument: _Argument) -> bool:
             return _PLAIN.fullmatch(argument.text) is not None
 
 
+def _is_plain_switch(argument: _Argument) -> bool:
+    """These fields show a property of the file on the page. A text in the code would set it."""
+    return argument.switch != "" and _is_plain(argument)
+
+
 def _matches(shape: re.Pattern[str]) -> Callable[[_Argument], bool]:
     return lambda argument: _is_plain(argument) or shape.fullmatch(argument.text) is not None
 
@@ -76,6 +83,7 @@ def _is_plain_link(argument: _Argument) -> bool:
         case "t":
             return argument.text.lower() in {"_blank", "_top", "_self", "_parent", "_new"}
         case "l":
+            # In the document. A place in a web page was taken out before.
             return is_program_bookmark(argument.text)
         case "o":
             # The tip that a link shows is a known gap. One with an account in it is not.
@@ -96,6 +104,13 @@ _CODES: Final[Mapping[str, Callable[[_Argument], bool]]] = MappingProxyType(
                 "MERGEREC MERGESEQ"
             ),
             _is_plain,
+        ),
+        **dict.fromkeys(
+            words(
+                "TITLE SUBJECT AUTHOR KEYWORDS COMMENTS LASTSAVEDBY FILENAME TEMPLATE USERNAME "
+                "USERINITIALS USERADDRESS"
+            ),
+            _is_plain_switch,
         ),
         **dict.fromkeys(words("PAGEREF REF NOTEREF"), _is_plain_or_bookmark),
         **dict.fromkeys(words("SEQ TOC"), _is_plain_or_label),
@@ -129,8 +144,13 @@ def is_data_of_word(data: str) -> bool:
 
 def is_harmless_code(code: str) -> bool:
     """Whether a field code is one of Word's own with nothing personal in it."""
-    if not code.strip() or _SUM.fullmatch(code.strip()):
+    if len(code) > _MAX_CODE_LENGTH:
+        return False
+    if not code.strip():
         return True
+    formula = _SUM.match(code)
+    if formula is not None:
+        return has_only_switches(code[formula.end() :])
     parsed = _parse(code)
     if parsed is None:
         return False
@@ -144,10 +164,24 @@ def is_harmless_code(code: str) -> bool:
     return is_program_bookmark(name) and all(_is_plain(argument) for argument in arguments)
 
 
+def has_only_switches(code: str) -> bool:
+    """Whether what follows the name of a field is harmless, as with an object that is linked."""
+    return is_harmless_code(f"PAGE {code}")
+
+
+def is_date_pattern(text: str) -> bool:
+    """Whether a text says how to write a date, and nothing else."""
+    return _DATE.fullmatch(text) is not None
+
+
 def _without_place_in_web_page(arguments: list[_Argument]) -> list[_Argument]:
-    """A place inside a web page belongs to its address, which is judged by itself."""
+    """Leave out an ordinary place inside a web page. The address is judged by itself."""
     has_address = any(not argument.switch for argument in arguments)
-    return [each for each in arguments if not (has_address and each.switch.lower() == "l")]
+    return [
+        each
+        for each in arguments
+        if not (has_address and each.switch.lower() == "l" and not holds_an_account(each.text))
+    ]
 
 
 def _parse(code: str) -> tuple[str, list[_Argument]] | None:
@@ -171,5 +205,5 @@ def _parse(code: str) -> tuple[str, list[_Argument]] | None:
             quoted: str | None = token["quoted"]
             arguments.append(_Argument(switch, token["bare"] if quoted is None else quoted))
             # Only the first text after a switch belongs to it.
-            switch = "" if switch else switch
+            switch = ""
     return (name if is_program_bookmark(name) else name.upper()), arguments

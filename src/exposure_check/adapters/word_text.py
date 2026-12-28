@@ -10,24 +10,29 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Final
 
-from exposure_check.adapters.office_namespaces import attribute_field, name_of
+from exposure_check.adapters.office_namespaces import attribute_field, attribute_value, name_of
 from exposure_check.adapters.office_xml import MAX_DEPTH
 from exposure_check.adapters.word_codes import FieldCodes
 from exposure_check.adapters.word_findings import WordFindings
 from exposure_check.adapters.word_layout import Layout
+from exposure_check.adapters.word_style_reader import StyleReader
 from exposure_check.adapters.xml_reader import TooLargeXmlError, XmlTarget
 from exposure_check.core.field_codes import is_data_of_word
 from exposure_check.core.field_table import words
 from exposure_check.core.file_read import MetadataKind, Observation, ReadGap, text_value
+from exposure_check.core.links import holds_an_account
 from exposure_check.core.word_fields import (
     COMMENT_TEXT,
     DELETED_CODE,
     LANGUAGE,
+    OBJECT_CODE,
     SESSION_NUMBER,
     TEXT_FIELDS,
+    TEXT_SETTINGS,
+    ZIP_IN_A_SHAPE,
     is_ordinary,
 )
-from exposure_check.core.word_styles import PassageField, Style
+from exposure_check.core.word_styles import PassageField, is_off
 
 _COMMENTS: Final = "w:comments"
 _BUILDING_BLOCKS: Final = "w:glossaryDocument"
@@ -36,7 +41,9 @@ TEXT_ROOTS: Final = words(
     " w:endnotes w:hdr w:ftr w:comments"
 )
 
-_TEXTS: Final = words("w:t m:t w:delText w:instrText w:delInstrText w:fldData")
+_TEXTS: Final = words(
+    f"w:t m:t w:delText w:instrText w:delInstrText w:fldData {OBJECT_CODE}"
+) | frozenset(TEXT_SETTINGS)
 _REMOVED: Final = {
     "w:del": PassageField.DELETED,
     "w14:conflictDel": PassageField.DELETED,
@@ -57,11 +64,15 @@ _BETWEEN: Final = {
 _WITH_PARENT: Final = frozenset(
     name.partition("@")[0].rpartition("/")[2] for name in TEXT_FIELDS if "/" in name
 )
-_OF_WORD: Final = ("w:", "w14:", "w15:")
-_IS_FALSE: Final = frozenset({"0", "false", "off"})
+# In these, only the elements above hold a text.
+_WITHOUT_TEXT: Final = (
+    *("w:", "w14:", "w15:", "m:", "mc:"),
+    *("o:", "v:", "w10:", "wp:", "wp14:", "wps:"),
+)
+# From a setting back to the element it belongs to: itself, the group it is in, and that element.
+_FROM_OWNER: Final = 3
 _RUNS: Final = frozenset({"w:r", "m:r"})
 _ANCHOR: Final = "w:hyperlink@anchor"
-_TYPE_OF_DEFAULT: Final = "paragraph"
 
 
 @dataclass(slots=True)
@@ -94,7 +105,7 @@ class TextReader(XmlTarget):
             self._show,
         )
         self._codes = [FieldCodes(self._report)]
-        self._style: Style | None = None
+        self._styles = StyleReader(findings.styles)
         self._opened = self._openers()
         self._closed = self._closers()
 
@@ -117,6 +128,9 @@ class TextReader(XmlTarget):
             "w:pStyle": self._open_paragraph_style,
             "w:tblStyle": self._open_table_style,
             "w:vanish": self._open_vanish,
+            "w:specVanish": self._open_special_vanish,
+            "m:phant": self._open_phantom,
+            "m:show": self._open_show,
             "w:style": self._open_style,
             "w:basedOn": self._open_based_on,
             "w:fldChar": self._open_field_mark,
@@ -130,6 +144,7 @@ class TextReader(XmlTarget):
             **dict.fromkeys(_STORIES, self._close_story),
             "w:p": self._close_paragraph,
             "w:tbl": self._close_table,
+            "m:phant": self._close_phantom,
             "w:style": self._close_style,
         }
 
@@ -141,7 +156,7 @@ class TextReader(XmlTarget):
             raise TooLargeXmlError
         known = self._tags.get(tag) or self._learn(tag)
         name = known.name
-        if name in _WITH_PARENT and path:
+        if name in _WITH_PARENT:
             full_name = f"{path[-1]}/{name}"
             known = self._tags.get(full_name) or self._learn_with_parent(full_name, name)
         path.append(name)
@@ -199,14 +214,20 @@ class TextReader(XmlTarget):
             name = fields.get(attribute)
             if name is None:
                 name = fields[attribute] = self._field_of(tag.full_name, attribute)
-            if not name:
-                continue
             if name == SESSION_NUMBER:
                 self._findings.add_session_number(value)
             elif name == LANGUAGE:
                 self._findings.add_language(value)
-            elif not is_ordinary(name, value) and not (
-                name == _ANCHOR and _is_in_web_page(attributes)
+            elif name == ZIP_IN_A_SHAPE:
+                if value.strip():
+                    self._findings.gaps.add(ReadGap.EMBEDDED_FILES)
+            elif name == _ANCHOR and _is_in_web_page(attributes):
+                if holds_an_account(value):
+                    self._report(name, value)
+            elif (
+                name
+                and not is_ordinary(name, value)
+                and not self._findings.is_repeated(name, value)
             ):
                 self._report(name, value)
 
@@ -217,9 +238,9 @@ class TextReader(XmlTarget):
             self._name_unknown(name)
             return ""
         full_name = attribute_field(element, name)
-        if name.startswith("w:rsid") or full_name in {"w:rsid@val", "w:rsidRoot@val"}:
+        if name.startswith("w:rsid") or full_name == "w:rsid@val":
             return SESSION_NUMBER
-        if full_name in TEXT_FIELDS:
+        if full_name in TEXT_FIELDS or full_name == ZIP_IN_A_SHAPE:
             return full_name
         # An author is one on any element.
         return name if name in TEXT_FIELDS else ""
@@ -246,6 +267,12 @@ class TextReader(XmlTarget):
             case "w:fldData":
                 if text.strip() and not is_data_of_word(text):
                     self._findings.gaps.add(ReadGap.ADD_IN_DATA)
+            case "o:FieldCodes":
+                if not is_ordinary(name, text):
+                    self._report(name, text)
+            case _ if name in TEXT_SETTINGS:
+                if TEXT_SETTINGS[name].fullmatch(text.strip()) is None:
+                    self._name_unknown(f"{name}/text")
             case _:
                 self._add_text(text, is_deleted=name == "w:delText")
 
@@ -310,58 +337,58 @@ class TextReader(XmlTarget):
 
         For a formatting from before a tracked change, that is the record of the change.
         """
-        # The last three are the owner, its group of settings and this setting.
-        return "".join(self._path[-3:-2])
+        return self._path[-_FROM_OWNER] if len(self._path) >= _FROM_OWNER else ""
 
     def _open_run_style(self, attributes: dict[str, str]) -> None:
         if self._owner() in _RUNS:
-            self._layout.set_run_style(_value(attributes))
+            self._layout.set_run_style(attribute_value(attributes))
 
     def _open_paragraph_style(self, attributes: dict[str, str]) -> None:
         if self._owner() == "w:p":
-            self._layout.set_paragraph_style(_value(attributes))
+            self._layout.set_paragraph_style(attribute_value(attributes))
 
     def _open_table_style(self, attributes: dict[str, str]) -> None:
         if self._owner() == "w:tbl":
-            self._layout.set_table_style(_value(attributes))
+            self._layout.set_table_style(attribute_value(attributes))
 
     def _open_vanish(self, attributes: dict[str, str]) -> None:
-        is_hidden = _value(attributes).strip().lower() not in _IS_FALSE
-        owner = self._owner()
+        owner, is_hidden = self._owner(), not is_off(attribute_value(attributes))
         if owner in _RUNS:
             self._layout.set_hidden(is_hidden=is_hidden)
-        elif owner == "w:rPrDefault":
-            self._findings.styles.hides_by_default |= is_hidden
-        elif self._style is not None and (
-            owner == "w:style" or (owner == "w:tblStylePr" and is_hidden)
-        ):
-            # A style for a part of a table hides that part, whatever the rest says.
-            self._style.is_hidden = is_hidden
+        else:
+            self._styles.set_hidden(owner, is_hidden=is_hidden)
+
+    def _open_special_vanish(self, attributes: dict[str, str]) -> None:
+        """Hides a run whatever its other setting says. On a paragraph mark it hides no text."""
+        if self._owner() in _RUNS and not is_off(attribute_value(attributes)):
+            self._layout.set_hidden(is_hidden=True)
+
+    def _open_phantom(self, _attributes: dict[str, str]) -> None:
+        self._layout.open_phantom()
+
+    def _open_show(self, attributes: dict[str, str]) -> None:
+        if is_off(attribute_value(attributes)):
+            self._layout.hide_phantom()
+
+    def _close_phantom(self) -> None:
+        self._layout.close_phantom()
 
     # --- Definitions of styles ---
 
     def _open_style(self, attributes: dict[str, str]) -> None:
-        self._close_style()
-        self._style = Style(
-            name=_value(attributes, "styleId"),
-            type=_value(attributes, "type") or _TYPE_OF_DEFAULT,
-            is_default=_value(attributes, "default").strip().lower() not in _IS_FALSE | {""},
-        )
+        self._styles.open(attributes)
 
     def _open_based_on(self, attributes: dict[str, str]) -> None:
-        if self._style is not None:
-            self._style.based_on = _value(attributes)
+        self._styles.set_based_on(attributes)
 
     def _close_style(self) -> None:
-        if self._style is not None:
-            self._findings.styles.add(self._style)
-            self._style = None
+        self._styles.close()
 
     # --- Fields and stories ---
 
     def _open_field_mark(self, attributes: dict[str, str]) -> None:
         codes = self._codes[-1]
-        match _value(attributes, "fldCharType"):
+        match attribute_value(attributes, "fldCharType"):
             case "begin":
                 codes.begin()
             case "separate":
@@ -386,28 +413,18 @@ class TextReader(XmlTarget):
     # --- What is handed out ---
 
     def _report(self, name: str, text: str) -> None:
-        value = text_value(text)
-        if not value.is_empty:
-            self._findings.observe(Observation(self._kind, name, value))
+        self._findings.observe(Observation(self._kind, name, text_value(text)))
 
     def _name_unknown(self, name: str) -> None:
         self._findings.observe(Observation(self._kind, name, text_value("")))
 
     def _name_text_out_of_place(self) -> None:
-        """Name an element of Word that has a text and should only hold other elements."""
+        """Name an element that has a text and should only hold other elements."""
         name = self._path[-1]
-        if name.startswith(_OF_WORD):
+        if name.startswith(_WITHOUT_TEXT):
             self._name_unknown(f"{name}/text")
 
 
 def _is_in_web_page(attributes: dict[str, str]) -> bool:
     """Whether a link leads out of the document. Its anchor is then a place in a web page."""
     return any(name_of(attribute) == "r:id" for attribute in attributes)
-
-
-def _value(attributes: dict[str, str], wanted: str = "val") -> str:
-    """An attribute, whether it has the usual namespace, the Strict one or none."""
-    for attribute, value in attributes.items():
-        if attribute.rpartition("}")[2] == wanted:
-            return value
-    return ""

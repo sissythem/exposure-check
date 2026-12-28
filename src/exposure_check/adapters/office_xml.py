@@ -11,7 +11,7 @@ from exposure_check.adapters.office_namespaces import PREFIXES, attribute_field,
 from exposure_check.adapters.xml_reader import TooLargeXmlError, XmlTarget
 from exposure_check.core.field_table import words
 from exposure_check.core.file_read import MetadataKind, Observation, text_value
-from exposure_check.core.office_fields import OFFICE_FIELDS
+from exposure_check.core.office_fields import OFFICE_FIELDS, is_ordinary_content
 
 type Observe = Callable[[Observation], None]
 
@@ -161,8 +161,6 @@ class PropertyReader(FieldReader):
 
 
 _SHEET_IN_LIST: Final = "x:sheet"
-# PowerPoint gives this name to the first section by itself.
-_DEFAULT_SECTION: Final = ("p14:section@name", "Default Section")
 
 
 def _wanted(kind: MetadataKind) -> dict[str, str]:
@@ -208,7 +206,7 @@ class ContentReader(XmlTarget):
             self.has_hidden_sheet = True
         for attribute, value in attributes.items():
             field = attribute_field(name, name_of(attribute))
-            if field in self._fields and (field, value) != _DEFAULT_SECTION:
+            if field in self._fields and not is_ordinary_content(field, value):
                 self._keep(field, value)
         if self._fields.get(name) is not None and not self._depth:
             self._text_field, self._depth = name, 1

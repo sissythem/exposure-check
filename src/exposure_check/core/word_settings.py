@@ -109,12 +109,30 @@ _COLOUR: Final = (
     r"(?: \[[0-9]{1,5}\])?"
 )
 _SCHEME_COLOUR: Final = r"dark[12]|light[12]|accent[1-6]|hyperlink|followedHyperlink"
-_LANGUAGE_CODE: Final = r"[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?|x-none"
-_NUMBERING: Final = (
-    r"decimal|(?:upper|lower)(?:Roman|Letter)|ordinal|cardinalText|ordinalText|hex|chicago|none"
-    r"|bullet|numberInDash|decimal[A-Z][A-Za-z0-9]{1,30}|ideograph[A-Z][A-Za-z]{1,30}"
-    r"|(?:japanese|chinese|taiwanese|korean|vietnamese|hebrew|arabic|hindi|thai|russian)"
-    r"[A-Z0-9][A-Za-z0-9]{0,30}|(?:aiueo|iroha)(?:FullWidth)?|ganada|chosung|custom"
+# Two letters, or one of the languages with three that Windows knows. A free choice of letters for
+# each part could spell a name.
+_LANGUAGE_CODE: Final = (
+    r"(?i:(?:[a-z]{2}|arn|chr|ckb|dsb|fil|gsw|haw|hsb|kok|moh|nso|prs|quc|qut|quz|sah|sma|smj|smn"
+    r"|sms|syr|tzm)(?:-(?:Arab|Beng|Cans|Cher|Cyrl|Deva|Guru|Hans|Hant|Latn|Mong|Tfng))?"
+    r"(?:-(?:[a-z]{2}|[0-9]{3}))?(?:_tradnl)?|x-none)"
+)
+_NUMBERING: Final = "|".join(
+    sorted(
+        words(
+            "decimal upperRoman lowerRoman upperLetter lowerLetter ordinal cardinalText ordinalText"
+            " hex chicago ideographDigital japaneseCounting aiueo iroha decimalFullWidth"
+            " decimalHalfWidth japaneseLegal japaneseDigitalTenThousand decimalEnclosedCircle"
+            " decimalFullWidth2 aiueoFullWidth irohaFullWidth decimalZero bullet ganada chosung"
+            " decimalEnclosedFullstop decimalEnclosedParen decimalEnclosedCircleChinese"
+            " ideographEnclosedCircle ideographTraditional ideographZodiac"
+            " ideographZodiacTraditional taiwaneseCounting ideographLegalTraditional"
+            " taiwaneseCountingThousand taiwaneseDigital chineseCounting chineseLegalSimplified"
+            " chineseCountingThousand koreanDigital koreanCounting koreanLegal koreanDigital2"
+            " vietnameseCounting russianLower russianUpper none numberInDash hebrew1 hebrew2"
+            " arabicAlpha arabicAbjad hindiVowels hindiConsonants hindiNumbers hindiCounting"
+            " thaiLetters thaiNumbers thaiCounting bahtText dollarText custom"
+        )
+    )
 )
 _RELATIONSHIP: Final = r"(?:rId|Id|rel|R)[0-9]{1,6}|R[0-9a-fA-F]{15,32}"
 
@@ -130,9 +148,11 @@ _SHAPES_OF_ONE: Final = {
     "w:stylePaneFormatFilter@val": r"[0-9A-Fa-f]{4}",
     "w:characterSpacingControl@val": r"doNotCompress|compressPunctuation(?:AndJapaneseKana)?",
     "w:documentProtection@edit": r"none|readOnly|comments|trackedChanges|forms",
-    # Signs that a line may not start or end with. Japanese has letters among them.
+    # Signs that a line may not start or end with. Japanese has letters among them: the small
+    # ones and the signs that repeat a letter, with which no name can be written.
     "w:noLineBreaksAfter@val": r"[\W_]*",
-    "w:noLineBreaksBefore@val": r"[\W_\u3005\u3041-\u30ff\u31f0-\u31ff\uff66-\uff9f]*",
+    "w:noLineBreaksBefore@val": r"[\W_々〻ぁぃぅぇぉっゃゅょゎゕゖゝゞ"
+    r"ァィゥェォッャュョヮヵヶーヽヾㇰ-ㇿｧ-ｰﾞﾟ]*",
     "w:noLineBreaksAfter@lang": _LANGUAGE_CODE,
     "w:noLineBreaksBefore@lang": _LANGUAGE_CODE,
     "w:decimalSymbol@val": r"[^\w\s]{0,3}",
@@ -164,8 +184,10 @@ _SHAPES_OF_ONE: Final = {
     "cryptProviderType": r"rsaAES|rsaFull|custom",
     "cryptAlgorithmClass": r"hash|custom",
     "cryptAlgorithmType": r"typeAny|custom",
-    "cryptProvider": r"(?:Microsoft (?:Enhanced|Base|Strong)[A-Za-z0-9 ()\-]{0,60}"
-    r"(?:Provider|\(Prototype\))[ v0-9.]{0,6})?",
+    "cryptProvider": r"(?:Microsoft (?:(?:(?:Base|Enhanced)(?: DSS and Diffie-Hellman)?|Strong"
+    r"|Base DSS|RSA SChannel|DH SChannel) Cryptographic Provider(?: v1\.0)?"
+    r"|Enhanced RSA and AES Cryptographic Provider(?: \(Prototype\))?"
+    r"|Base Smart Card Crypto Provider))?",
     "algorithmName": r"SHA-?(?:1|256|384|512)|MD[245]|RIPEMD-160|WHIRLPOOL",
     # Mathematics.
     "m:brkBin@val": r"before|after|repeat",

@@ -13,7 +13,11 @@ elsewhere, such as `w:name`.
 import re
 from typing import Final
 
-from exposure_check.core.field_codes import is_harmless_code
+from exposure_check.core.field_codes import (
+    has_only_switches,
+    is_date_pattern,
+    is_harmless_code,
+)
 from exposure_check.core.field_table import FileCategoryKey, containers, table, words
 from exposure_check.core.links import LinkMeaning, holds_an_account, meaning_of_link
 from exposure_check.core.word_names import is_written_by_programs
@@ -28,7 +32,20 @@ DELETED_CODE: Final = "w:delInstrText"
 FIELD_CODE: Final = "w:instrText"
 SIMPLE_CODE: Final = "w:fldSimple@instr"
 COMMENT_TEXT: Final = "w:comment"
-_LINK_TIP: Final = "w:hyperlink@tooltip"
+OBJECT_CODE: Final = "o:FieldCodes"
+_OBJECT_CODES: Final = words("w:objectLink@fieldCodes w:objectEmbed@fieldCodes")
+_DATE_FORMAT: Final = "w:dateFormat@val"
+# An attribute of a shape for old programs that has a ZIP in it, with the shape for new ones.
+ZIP_IN_A_SHAPE: Final = "o:gfxdata"
+
+_SHAPES_WITH_LINKS: Final = sorted(
+    words("v:shape v:rect v:roundrect v:oval v:line v:polyline v:arc v:curve v:image v:group")
+)
+_LINKS: Final = [f"{shape}@href" for shape in _SHAPES_WITH_LINKS]
+# The tip that a link shows. Only one with an account in it is reported.
+_LINK_TIPS: Final = words(
+    "w:hyperlink@tooltip a:hlinkClick@tooltip a:hlinkHover@tooltip a:hlinkMouseOver@tooltip"
+) | {f"{shape}@title" for shape in _SHAPES_WITH_LINKS}
 
 # --- The text and its formatting ---
 
@@ -38,26 +55,39 @@ _TRACKED: Final = (
     "ins del moveFrom moveTo moveFromRangeStart moveToRangeStart rPrChange pPrChange"
     " sectPrChange tblPrChange tblPrExChange tblGridChange trPrChange tcPrChange numberingChange"
     " cellIns cellDel cellMerge customXmlInsRangeStart customXmlDelRangeStart"
-    " customXmlMoveFromRangeStart customXmlMoveToRangeStart comment"
+    " customXmlMoveFromRangeStart customXmlMoveToRangeStart"
 )
 _CONFLICTS: Final = (
     "conflictIns conflictDel customXmlConflictInsRangeStart customXmlConflictDelRangeStart"
 )
 
 
-def _attributes(name: str) -> str:
+def _attributes(name: str) -> list[str]:
     """This attribute of every element that a tracked change can be."""
     fields = [f"w:{element}@{name}" for element in _TRACKED.split()]
-    return " ".join(fields + [f"w14:{element}@{name}" for element in _CONFLICTS.split()])
+    return [*fields, *(f"w14:{element}@{name}" for element in _CONFLICTS.split()), f"w:{name}"]
+
+
+# One person makes many kinds of changes at one time. Each author and time is reported once for a
+# file, with the first change that has it. These are the fields, each with what it holds.
+CHANGE_FIELDS: Final = {
+    **dict.fromkeys(_attributes("author"), "author"),
+    **dict.fromkeys(_attributes("date"), "date"),
+    # Next to the same local time, it says that the time zone is that of UTC.
+    "w16du:dateUtc": "time in UTC",
+}
+_COMMENT_AUTHOR: Final = "w:comment@author"
+_COMMENT_DATE: Final = "w:comment@date"
 
 
 TEXT_FIELDS: Final = table(
     "",
     {
-        _K.PERSON: f"{_attributes('author')} w:author w:comment@initials w:initials"
+        _K.PERSON: f"{' '.join(_attributes('author'))} {_COMMENT_AUTHOR} w:comment@initials"
+        " w:initials"
         " w:permStart@ed o:signatureline@suggestedsigner o:signatureline@suggestedsigner2",
         _K.CONTACT: "o:signatureline@suggestedsigneremail",
-        _K.TIME: f"{_attributes('date')} w:date w16du:dateUtc",
+        _K.TIME: f"{' '.join(_attributes('date'))} {_COMMENT_DATE} w16du:dateUtc",
         _K.LANGUAGE: LANGUAGE,
         _K.IDENTIFIER: SESSION_NUMBER,
         _K.DELETED_TEXT: f"{PassageField.DELETED} {PassageField.MOVED}",
@@ -66,14 +96,13 @@ TEXT_FIELDS: Final = table(
         " w:numberingChange@original"
         " w:bookmarkStart@name w:moveFromRangeStart@name w:moveToRangeStart@name"
         " w:hyperlink@anchor w:hyperlink@docLocation w:hyperlink@tgtFrame"
-        f" {_LINK_TIP}"
-        " v:shape@href v:rect@href v:roundrect@href v:oval@href v:line@href v:polyline@href"
-        " v:arc@href v:curve@href v:image@href v:group@href"
+        f" {' '.join(_LINKS)} {' '.join(_LINK_TIPS)}"
+        f" {OBJECT_CODE} {' '.join(_OBJECT_CODES)}"
         # Content controls.
         " w:alias@val w:tag@val w:listItem@displayText w:listItem@value w:comboBox@lastValue"
         " w:dropDownList@lastValue w:docPart@val w:docPartCategory@val w15:sectionTitle@val"
         " w:dataBinding@prefixMappings w:dataBinding@xpath"
-        " w15:dataBinding@prefixMappings w15:dataBinding@xpath"
+        f" w15:dataBinding@prefixMappings w15:dataBinding@xpath {_DATE_FORMAT}"
         # Form fields.
         " w:ffData/w:name@val w:helpText@val w:statusText@val w:textInput/w:default@val"
         " w:textInput/w:format@val w:listEntry@val w:entryMacro@val w:exitMacro@val"
@@ -97,12 +126,27 @@ def is_ordinary(field: str, value: str) -> bool:
     """
     if field == SIMPLE_CODE:
         return is_harmless_code(value)
-    if field == _LINK_TIP:
+    if field == OBJECT_CODE or field in _OBJECT_CODES:
+        return has_only_switches(value)
+    if field == _DATE_FORMAT:
+        return is_date_pattern(value)
+    if field in _LINK_TIPS:
         return not holds_an_account(value)
     if field.endswith("@href"):
         return meaning_of_link(value) is LinkMeaning.WEB
     return is_written_by_programs(field, value)
 
+
+# Elements of a drawing or an object that hold a setting as their text.
+TEXT_SETTINGS: Final = {
+    "o:LinkType": re.compile(r"Picture|Bitmap|EnhancedMetaFile"),
+    "o:LockedField": re.compile(r"t|f|true|false|0|1|", re.IGNORECASE),
+    "wp:align": re.compile(r"left|right|center|inside|outside|top|bottom"),
+    **dict.fromkeys(
+        words("wp:posOffset wp14:pctWidth wp14:pctHeight wp14:pctPosHOffset wp14:pctPosVOffset"),
+        re.compile(r"-?[0-9]{1,12}"),
+    ),
+}
 
 # --- The lists that go with comments: authors, dates and replies ---
 

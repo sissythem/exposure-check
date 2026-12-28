@@ -237,8 +237,11 @@ before the run.
   - shapes that are hidden in the Selection Pane, in all three formats;
   - headers and footers, the prompts of data validation, what a filter was set to, and the names that
     macros use for the workbook and its sheets, in Excel;
-  - the address behind a web link, and the tip it shows, unless it has an e-mail address or a user
-    name in it or is in SharePoint or OneDrive. The reader sees only the text of the link;
+  - the address behind a web link, the place in the page it leads to, and the tip it shows, unless it
+    has an e-mail address or a user name in it or is in SharePoint or OneDrive. The reader sees only
+    the text of the link. The title of an old kind of shape in Word is such a tip;
+  - in PowerPoint, the tips of the links on slides, also with an e-mail address in them: of a slide
+    only its first element is read;
   - the names of themes and layouts, which can name an organisation;
   - text in content where no program would put it, such as an attribute of a sheet that Excel ignores;
   - the name of a picture, shape, chart or control, and the alternative text of a picture, shape or
@@ -258,6 +261,12 @@ before the run.
     program puts it;
   - in Word, an element or attribute that is new in a namespace we know. One in the settings, or in
     the lists that go with comments, is named;
+  - in Word, a bookmark that a person gave a name just like those that programs give, such as `_Ref85`
+    or an underscore and six consonants;
+  - in Word, a few letters among the signs that may not start a line: the small ones of Japanese,
+    which Word lists there itself;
+  - in Word, a part whose type and relationship say it is one kind of text and whose content is
+    another. It is read as what its first element says, and the difference is not reported;
   - the ZIP's own numbers: the system it was made on, file permissions, versions, and the flags that
     say how it was compressed;
   - a number that means something in a field for a count, and in XML the prefixes and an address that
@@ -312,11 +321,16 @@ between its parts, `core/office_parts.py` says what each part is, `core/office_n
 programs give to parts, and `core/office_fields.py` what each field gives away.
 
 The parts of a Word file (piece 9) are read together, by `adapters/word_parts.py`: the styles first,
-as they say which text is hidden, then comments, their authors and the settings, and the document
-last. `word_text.py` reads the text, `word_layout.py` puts together what was deleted or hidden, and
-`word_codes.py` the codes behind fields. In the core, `word_fields.py` and `word_settings.py` say what
-each field gives away, `field_codes.py` and `links.py` judge codes and addresses, and `word_names.py`
-knows the names that programs give by themselves.
+as they say which text is hidden, then comments, their authors and the settings, then headers, notes
+and the like, the document, and the building blocks last. `word_text.py` reads the text,
+`word_style_reader.py` the styles, `word_layout.py` puts together what was deleted or hidden, and
+`word_codes.py` the codes behind fields.
+
+What a worker answers has a limit of 1 MiB. For an Office file, `core/shares.py` divides it among the
+fields, so that thousands of deletions cannot push out one name or one hidden sentence. The report
+then says that there is more than this version reads. In the core, `word_fields.py` and
+`word_settings.py` say what each field gives away, `field_codes.py` and `links.py` judge codes and
+addresses, and `word_names.py` knows the names that programs give by themselves.
 
 `dev eval-draft` (piece 4) scores the draft read on the invented drafts in `evals/` against gates
 set before any held-back run. None of the four small models tried passes: the best finds 68% of the

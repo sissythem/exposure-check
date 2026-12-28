@@ -10,13 +10,20 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Final, NamedTuple
 
+_OFF: Final = frozenset({"0", "false", "off"})
+
+
+def is_off(value: str) -> bool:
+    """Whether a setting is turned off. One without a value, or with an odd one, is on."""
+    return value.strip().lower() in _OFF
+
 
 @dataclass(slots=True)
 class Style:
     """One definition of a style. `is_hidden` is None where it says nothing."""
 
     name: str = ""
-    type: str = "paragraph"
+    type: str = ""
     based_on: str = ""
     is_default: bool = False
     is_hidden: bool | None = None
@@ -31,23 +38,27 @@ class StyleSheet:
 
     # The formatting of all text that no style changes.
     hides_by_default: bool = False
-    _names: set[str] = field(default_factory=set[str])
+    # The type and the name of each.
+    _names: set[tuple[str, str]] = field(default_factory=set[tuple[str, str]])
     _hidden: set[str] = field(default_factory=set[str])
     # The styles that take the setting from another, by the name of that other.
     _based_on: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
     _defaults: dict[str, set[str]] = field(default_factory=dict[str, set[str]])
 
     def add(self, style: Style) -> None:
-        self._names.add(style.name)
+        # No text can ask for a style without a name, but it can be a default. No name in XML has
+        # a NUL in it.
+        name = style.name or f"\0{len(self._names)}"
+        self._names.add((style.type, name))
         if style.is_default:
-            self._defaults.setdefault(style.type, set()).add(style.name)
+            self._defaults.setdefault(style.type, set()).add(name)
         if style.is_hidden:
-            self._hide(style.name)
-        elif style.is_hidden is None and style.based_on:
+            self._hide(name)
+        elif style.is_hidden is None:
             if style.based_on in self._hidden:
-                self._hide(style.name)
+                self._hide(name)
             else:
-                self._based_on.setdefault(style.based_on, []).append(style.name)
+                self._based_on.setdefault(style.based_on, []).append(name)
 
     def _hide(self, name: str) -> None:
         """Hide a style and every one that takes the setting from it, each once."""
@@ -60,10 +71,12 @@ class StyleSheet:
     def hides(self, name: str, style_type: str) -> bool:
         """Whether a style hides text. Without one, the default style of its type counts.
 
-        Word takes the default too when no style has the name.
+        Word takes the default too when no style of the type has the name.
         """
-        if name in self._names:
-            return name in self._hidden
+        if name in self._hidden:
+            return True
+        if (style_type, name) in self._names:
+            return False
         return not self._hidden.isdisjoint(self._defaults.get(style_type, ()))
 
 

@@ -17,6 +17,7 @@ from typing import Final
 
 from exposure_check.core.field_table import FieldTable, FileCategoryKey, containers, table, words
 from exposure_check.core.file_read import MetadataKind
+from exposure_check.core.links import holds_an_account
 from exposure_check.core.office_parts import RELATIONSHIPS
 from exposure_check.core.word_fields import (
     TEXT_FIELDS,
@@ -205,6 +206,8 @@ _WORKBOOK: Final = _WORKBOOK_ROOTS | table(
         " xml-comment xml-instruction",
     },
 )
+# What goes with a link: its tip, a place behind the address, and what the cell showed.
+_LINK_TEXTS: Final = words("x:hyperlink@tooltip x:hyperlink@location x:hyperlink@display")
 _SHEET: Final = _SHEET_ROOTS | table(
     "",
     {
@@ -219,12 +222,24 @@ _SHEET: Final = _SHEET_ROOTS | table(
         " x:webPublishItem@title x:webPublishItem@sourceObject"
         " x:dataRef@name x:dataRef@sheet x:customProperty@name"
         " x:cellSmartTagPr@key x:cellSmartTagPr@val x:objectPr@altText x:controlPr@altText"
+        f" {' '.join(_LINK_TEXTS)}"
         " xml-comment xml-instruction",
     },
 )
 _PRESENTATION: Final = _PRESENTATION_ROOTS | table(
     "", {_K.FREE_TEXT: "p14:section@name p:custShow@name xml-comment xml-instruction"}
 )
+
+# PowerPoint gives this name to the first section by itself.
+_DEFAULT_SECTION: Final = ("p14:section@name", "Default Section")
+
+
+def is_ordinary_content(field: str, value: str) -> bool:
+    """Whether a field of a workbook, sheet or presentation has a value that says nothing."""
+    if field in _LINK_TEXTS:
+        return not holds_an_account(value)
+    return (field, value) == _DEFAULT_SECTION
+
 
 # --- The package: its content types and relationships ---
 

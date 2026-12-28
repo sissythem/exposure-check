@@ -29,17 +29,6 @@ def _reported(table: FieldTable) -> list[str]:
     return [field for field, category in table.items() if "@" in field and category is not None]
 
 
-_WITH_THEIR_OWN_TEST = {"w:lang@val", "w:hyperlink@tooltip"}
-
-
-@pytest.mark.parametrize("field", sorted({*_reported(TEXT_FIELDS)} - _WITH_THEIR_OWN_TEST))
-def test_every_field_of_the_text_is_found_where_it_stands(field: str) -> None:
-    raw = word(_element(field, OWNER)).build()
-
-    assert found(raw) == {TEXT_FIELDS[field]: [(field, OWNER)]}
-    assert unknown(raw) == []
-
-
 @pytest.mark.parametrize("field", _reported(SETTING_FIELDS))
 def test_every_setting_that_gives_something_away_is_found(field: str) -> None:
     raw = with_part(word(), "w:settings", _element(field, OWNER)).build()
@@ -52,22 +41,22 @@ def test_every_setting_that_gives_something_away_is_found(field: str) -> None:
 def test_every_field_of_the_lists_with_comments_is_found_or_must_be_a_setting(field: str) -> None:
     category = WORD_COMMENT_FIELDS[field]
     is_attribute = "@" in field
-    content = _element(field, OWNER) if is_attribute else f"<{field}>{OWNER}</{field}>"
+    content = _element(field, "Ida") if is_attribute else f"<{field}>Ida</{field}>"
     raw = with_part(word(), "w15:people", content).build()
 
     if category is None:
         assert unknown(raw) == [(MetadataKind.COMMENT, field)]
     else:
-        assert found(raw) == {category: [(field, OWNER)]}
+        assert found(raw) == {category: [(field, "Ida")]}
 
 
 @pytest.mark.parametrize(
     "field", [field for field, category in SETTING_FIELDS.items() if category is None]
 )
 def test_a_harmless_setting_with_a_name_in_it_is_named(field: str) -> None:
-    content = _element(field, OWNER) if "@" in field else f"<{field}>{OWNER}</{field}>"
+    content = _element(field, "Ida") if "@" in field else f"<{field}>Ida</{field}>"
     if field == "r:id":
-        content = f'<w:attachedTemplate r:id="{OWNER}"/>'
+        content = '<w:attachedTemplate r:id="Ida"/>'
 
     raw = with_part(word(), "w:settings", content).build()
 
@@ -96,7 +85,7 @@ def _codes(content: str) -> list[tuple[str, str]]:
 @pytest.mark.parametrize(
     ("content", "expected"),
     [
-        (paragraph(field_code(" USER", "NAME ")), [("w:instrText", "USERNAME")]),
+        (paragraph(field_code(" MERGEF", "IELD Ida ")), [("w:instrText", "MERGEFIELD Ida")]),
         (paragraph(field_code(" PA", "GE ", result=run("1"))), []),
         # A code that goes on in the next paragraph.
         (
@@ -113,12 +102,12 @@ def _codes(content: str) -> list[tuple[str, str]]:
             paragraph(field_code(' IF "1" "', field_code(" PAGE ", result=run("Ida")), '" ')),
             [("w:instrText", 'IF "1" "Ida"')],
         ),
-        (paragraph('<w:fldSimple w:instr=" AUTHOR "/>'), [("w:fldSimple@instr", "AUTHOR")]),
+        (paragraph('<w:fldSimple w:instr=" AUTHOR Ida "/>'), [("w:fldSimple@instr", "AUTHOR Ida")]),
         (paragraph('<w:fldSimple w:instr=" NUMPAGES "/>'), []),
         # Marks that do not match.
         (
-            paragraph("<w:r><w:instrText>USERNAME</w:instrText></w:r>"),
-            [("w:instrText", "USERNAME")],
+            paragraph("<w:r><w:instrText>USERNAME Ida</w:instrText></w:r>"),
+            [("w:instrText", "USERNAME Ida")],
         ),
         (
             paragraph(
@@ -136,11 +125,11 @@ def test_the_code_of_a_field_is_put_together_and_judged(
 
 def test_a_code_that_was_deleted_is_shown_as_such() -> None:
     begin, end = (f'<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>' for kind in ("begin", "end"))
-    code = "<w:r><w:delInstrText> USERNAME </w:delInstrText></w:r>"
+    code = "<w:r><w:delInstrText> USERNAME Ida </w:delInstrText></w:r>"
 
     raw = word(paragraph(f'<w:del w:id="1">{begin}{code}{end}</w:del>')).build()
 
-    assert found(raw) == {"free_text": [("w:delInstrText", "USERNAME")]}
+    assert found(raw) == {"free_text": [("w:delInstrText", "USERNAME Ida")]}
 
 
 def test_a_field_ends_with_the_text_box_it_is_in() -> None:
@@ -149,6 +138,46 @@ def test_a_field_ends_with_the_text_box_it_is_in() -> None:
     raw = word(paragraph(text_box(paragraph(begin)), run("Z"))).build()
 
     assert is_clean(raw)
+
+
+def test_a_field_that_does_not_end_gives_its_code_all_the_same() -> None:
+    begin = '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>{}</w:instrText></w:r>'
+    separate = '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+    ida, page = begin.format("USERNAME Ida"), begin.format(" PAGE ")
+
+    # At the end of a text box, and with another field after it.
+    assert _codes(paragraph(text_box(paragraph(ida)))) == [("w:instrText", "USERNAME Ida")]
+    assert _codes(paragraph(ida, separate, page)) == [("w:instrText", "USERNAME Ida")]
+
+
+@pytest.mark.parametrize(
+    ("root", "note"),
+    [
+        ("w:footnotes", "w:footnote"),
+        ("w:endnotes", "w:endnote"),
+        ("w:glossaryDocument", "w:docPart"),
+    ],
+)
+def test_a_field_does_not_go_on_from_one_note_into_the_next(root: str, note: str) -> None:
+    begin = '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText> PAGE </w:instrText></w:r>'
+
+    notes = "".join(f"<{note}>{paragraph(each)}</{note}>" for each in (begin, run("Ida")))
+
+    assert "free_text" not in found(with_part(word(), root, notes).build())
+
+
+def test_a_comment_in_a_file_that_ends_early_is_kept() -> None:
+    package = with_part(word(), "w:comments", f"<w:comment>{paragraph(run('Ask Ida'))}</w:comment>")
+    whole = package.parts["word/comments.xml"]
+    package.parts["word/comments.xml"] = whole.partition(b"</w:comment>")[0]
+
+    assert found(package.build()) == {"free_text": [("w:comment", "Ask Ida")]}
+
+
+def test_a_text_beside_the_comments_is_kept_too() -> None:
+    raw = with_part(word(), "w:comments", paragraph(run("Ask Ida"))).build()
+
+    assert found(raw) == {"free_text": [("w:comment", "Ask Ida")]}
 
 
 def test_a_text_box_in_the_middle_of_a_code_does_not_split_it() -> None:
@@ -207,6 +236,16 @@ def test_data_in_a_field_is_a_gap_unless_word_keeps_it_for_a_link(data: str, is_
         # A place in a web page, whose address is judged by itself.
         '<w:hyperlink r:id="rId1" w:anchor="Costs"/>',
         '<w:hyperlink w:tooltip="The report"/>',
+        '<wp:docPr id="1"><a:hlinkClick r:id="rId1" tooltip="The report"/></wp:docPr>',
+        '<v:shape href="https://quornshire.example/" title="The report" o:gfxdata=""/>',
+        '<w:dateFormat w:val="dddd, d MMMM yyyy"/>',
+        '<w:object><w:objectLink w:fieldCodes="\\f 0"/></w:object>',
+        # Drawings and objects that hold a setting as their text.
+        "<o:OLEObject><o:LinkType>Picture</o:LinkType><o:LockedField>false</o:LockedField>"
+        "<o:FieldCodes>\\f 0 \\* MERGEFORMAT</o:FieldCodes></o:OLEObject>",
+        "<wp:positionH><wp:posOffset>-85</wp:posOffset></wp:positionH>"
+        "<wp:positionV><wp:align>top</wp:align></wp:positionV>"
+        "<wp14:sizeRelH><wp14:pctWidth>0</wp14:pctWidth></wp14:sizeRelH>",
         '<w:ffData><w:name w:val="Text1"/></w:ffData>',
         '<v:shape href="https://quornshire.example/"/>',
         # The name of a style, a font and a symbol are in the known gaps.
@@ -217,18 +256,65 @@ def test_a_name_that_a_program_gives_is_no_finding(content: str) -> None:
     assert is_clean(word(content).build())
 
 
-def test_a_tip_and_a_shape_that_hold_an_account_are_found() -> None:
-    raw = word(
-        '<w:hyperlink w:tooltip="mailto:ida@quornshire.example"/>'
-        '<v:shape href="mailto:ida@quornshire.example"/>'
-    ).build()
+def test_a_place_in_a_web_page_is_found_when_it_holds_an_account() -> None:
+    place = "inbox/ida@quornshire.example"
+    code = f' HYPERLINK "https://quornshire.example/" \\l "{place}" '
 
-    assert found(raw) == {
-        "free_text": [
-            ("w:hyperlink@tooltip", "mailto:ida@quornshire.example"),
-            ("v:shape@href", "mailto:ida@quornshire.example"),
-        ]
+    raw = word(f'<w:hyperlink r:id="rId1" w:anchor="{place}"/>' + paragraph(field_code(code)))
+
+    assert found(raw.build()) == {
+        "free_text": [("w:hyperlink@anchor", place), ("w:instrText", code.strip())]
     }
+
+
+def test_the_code_of_a_linked_object_is_judged_like_any_other() -> None:
+    raw = word("<o:OLEObject><o:FieldCodes>Ida \\a</o:FieldCodes></o:OLEObject>").build()
+
+    assert found(raw) == {"free_text": [("o:FieldCodes", "Ida \\a")]}
+
+
+def test_a_zip_inside_a_shape_is_an_embedded_file() -> None:
+    assert gaps(word('<v:shape o:gfxdata="UEsDBBQABgAIAAAA"/>').build()) == {ReadGap.EMBEDDED_FILES}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("o:LinkType", "o:LockedField", "wp:posOffset", "wp:align", "wp14:pctWidth"),
+        *("o:OLEObject", "v:shape", "m:r", "mc:Fallback", "wps:wsp", "w10:wrap"),
+    ],
+)
+def test_a_text_in_a_drawing_where_no_program_puts_one_is_named(name: str) -> None:
+    raw = word(f"<{name}>Ida</{name}>").build()
+
+    assert unknown(raw) == [(MetadataKind.DOCUMENT, f"{name}/text")]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '<w:documentProtection w:cryptProvider="Microsoft Enhanced Ida Fennel Provider"/>',
+        '<w:footnotePr><w:numFmt w:val="decimalIdaFennel"/></w:footnotePr>',
+        '<w:themeFontLang w:eastAsia="ida-Fenn-el"/>',
+        '<w:noLineBreaksBefore w:val="ゼベディー"/>',
+    ],
+)
+def test_a_setting_does_not_take_a_word_that_only_looks_like_one_of_its_own(content: str) -> None:
+    assert len(unknown(with_part(word(), "w:settings", content).build())) == 1
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '<w:documentProtection w:cryptProvider="Microsoft Enhanced RSA and AES Cryptographic'
+        ' Provider (Prototype)"/>',
+        '<w:footnotePr><w:numFmt w:val="chicago"/></w:footnotePr>',
+        '<w:themeFontLang w:eastAsia="zh-Hans-CN" w:bidi="ar-SA"/>',
+        '<w:noLineBreaksBefore w:lang="ja-JP" w:val="!%),.:;?]}、。っゃゅょァィゥー々ｧｨｰﾞﾟ"/>',
+    ],
+)
+def test_a_setting_that_word_writes_is_no_finding(content: str) -> None:
+    assert is_clean(with_part(word(), "w:settings", content).build())
 
 
 # --- Comments ---

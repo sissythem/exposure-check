@@ -73,6 +73,8 @@ class Layout:
         self._runs: list[_Run] = []
         self._tables: list[_Table] = []
         self._removed: list[PassageField] = []
+        # Whether each open phantom of an equation is invisible: it keeps the room of its text.
+        self._phantoms: list[bool] = []
 
     # --- Text ---
 
@@ -110,7 +112,8 @@ class Layout:
 
     def set_hidden(self, *, is_hidden: bool) -> None:
         if self._runs:
-            self._runs[-1].is_hidden = is_hidden
+            # Two settings can hide a run, and either is enough.
+            self._runs[-1].is_hidden = is_hidden or self._runs[-1].is_hidden is True
 
     def _add_run(self, run: _Run) -> None:
         if not run.pieces:
@@ -128,7 +131,7 @@ class Layout:
 
     def _hides(self, run: _Run) -> bool:
         """Whether the page leaves out the text of a run, as its formatting and styles say."""
-        if run.is_in_hidden_run:
+        if run.is_in_hidden_run or any(self._phantoms[-1:]):
             return True
         if run.is_hidden is not None:
             return run.is_hidden
@@ -138,6 +141,18 @@ class Layout:
             or self._styles.hides(self._paragraphs[-1].style, "paragraph")
             or (bool(self._tables) and self._tables[-1].is_hidden)
         )
+
+    # --- Equations ---
+
+    def open_phantom(self) -> None:
+        self._phantoms.append(any(self._phantoms[-1:]))
+
+    def hide_phantom(self) -> None:
+        if self._phantoms:
+            self._phantoms[-1] = True
+
+    def close_phantom(self) -> None:
+        self._phantoms.pop()
 
     # --- Paragraphs ---
 

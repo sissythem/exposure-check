@@ -1,4 +1,4 @@
-"""Read all parts of a Word file, in the order that keeps the most when a limit is reached.
+"""Read all parts of a Word file, in the order that keeps the most when the time is up.
 
 What leads to a part and what its type says may disagree, so its first element
 decides how it is read. The settings and the lists that go with comments have
@@ -25,10 +25,11 @@ _SETTINGS: Final = "w:settings"
 _COMMENT_LISTS: Final = words(
     "w15:people w15:commentsEx w16cid:commentsIds w16cex:commentsExtensible"
 )
-# The styles say which text is hidden, so they come before every text. The names of people come
-# before the document, which can use up what a result may hold.
+# The styles say which text is hidden, so they come before every text. Comments and settings come
+# next: a large document can use up the time.
 _FIRST: Final = ("w:styles", "w:comments", *sorted(_COMMENT_LISTS), _SETTINGS)
-_LAST: Final = ("w:glossaryDocument", "w:document")
+_LAST: Final = ("w:document", "w:glossaryDocument")
+_LANGUAGES: Final = words("w:themeFontLang@val w:activeWritingStyle@lang")
 
 
 class SettingsReader(FieldReader):
@@ -43,7 +44,7 @@ class SettingsReader(FieldReader):
             self._findings.first_session = text
         if field in {"w:rsid@val", "w:rsidRoot@val"}:
             self._findings.add_session_number(text)
-        elif field == "w:themeFontLang@val":
+        elif field in _LANGUAGES:
             self._findings.add_language(text)
         elif not is_ordinary(field, text):
             super()._keep(kind, field, text)

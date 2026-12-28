@@ -175,6 +175,7 @@ forbidden_modules = [
     "exposure_check.adapters.word_findings",
     "exposure_check.adapters.word_layout",
     "exposure_check.adapters.word_parts",
+    "exposure_check.adapters.word_style_reader",
     "exposure_check.adapters.word_text",
     "exposure_check.adapters.worker",
     "exposure_check.adapters.xml_reader",

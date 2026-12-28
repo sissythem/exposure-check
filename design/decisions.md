@@ -1598,17 +1598,19 @@ comments and hidden text", and that reason is gone from the report.
   named as unknown, so that a new feature of Word does not pass in silence.
 
 **The order:** styles come first, because they say which text is hidden, also in a comment. Then
-comments, their authors and the settings, and the document itself last. The text can use up the
-limits, and the names must come before it.
+comments, their authors and the settings, then headers, notes and the like, the document, and its
+building blocks last. The report shows the first findings of each kind, and what a person wrote
+matters more than a template's saved texts.
 
 **The limit stays:** 16 MiB for one part. A larger text is read up to there, what was found is kept,
 and the rest is listed as not checked.
 
 ## 2026-12-28: what is shown of tracked changes, deleted text and hidden text
 
-**Tracked changes:** the author and date of every change, whatever it is a change to, with the time in
-UTC that newer versions add: next to the local time it gives the time zone. Inserted text is on the
-page, so it is not repeated.
+**Tracked changes:** each author and each time once per file, with the first change that has it,
+whatever it is a change to. The time in UTC that newer versions add is kept: next to the local time it
+gives the time zone. Comments keep their own authors and dates. Inserted text is on the page, so it is
+not repeated.
 
 **Deleted and moved text** is shown, as the overview says, with a category of its own. Pieces of one
 passage are put together, up to the end of the paragraph. The limits are those of every other field:
@@ -1625,12 +1627,17 @@ old and the new place of a moved passage are in the file; only the old one is sh
 - _building blocks_, which are saved texts that a template offers.
 
 What is hidden only in web view (`w:webHidden`) is on the page. A hidden paragraph mark has no text.
+An invisible phantom in an equation hides its text. `w:specVanish` hides a run, and does not count on
+a paragraph mark or in a style, where it only joins a heading to the text after it.
 
 **Field codes** are instructions behind a text, such as the path of a linked picture, or a citation
 manager's record with the number of the user's account. A code is reported as free text unless it is
 one of Word's own with nothing personal in it, such as a page number. The data that some add-ins keep
 in a field is encoded, and is listed as data from add-ins. The one exception is what Word itself keeps
-for a link to a place in the document, whose bytes are always the same.
+for a link to a place in the document, whose bytes are always the same. A code that only shows a
+property, such as the author, is harmless by itself, because the page shows it; with a text of its own
+it is reported. A code of more than 10,000 characters is not judged but reported as free text: judging
+one of 16 million took a minute.
 
 **Other names a page does not show** are free text too: bookmarks that no program makes by itself, the
 names and tags of content controls, the choices and help texts of form fields, and smart tags. Who may
@@ -1662,7 +1669,30 @@ e-mail address or a user name in it, or in SharePoint or OneDrive. Outlook rewri
 hold the address of whoever received them. This narrows "links out of the file" of 2026-12-27, which
 left out every web and e-mail address.
 
-The tip that a link shows is reported when it holds one of these.
+The same goes for the place in a page that a link leads to, the tip that it shows, and the title of an
+old kind of shape in Word. The slides of PowerPoint are not read for tips yet.
 
 **Still left out:** any other web address or tip. A document can have hundreds, and most are its sources. That
 stays a known gap.
+
+## 2026-12-28: a crowded file must not lose a name
+
+A review of the Word reader made files in which thousands of deletions, or one editor's name repeated
+with every kind of change, pushed another person or a hidden sentence out of the report.
+
+**The room in a result is shared.** What a worker answers has a limit of 1 MiB. For an Office file it
+is divided among the fields, and what a small one does not need goes to the large ones. Reading goes
+on when a field's share is full, and the file is listed as having more metadata than this version
+reads.
+
+**Up to 100 people are shown,** and twenty of anything else, in every type of file. Of more, a value
+that is not shown yet goes before one that repeats. A name that is cut off is the worst thing to lose.
+
+**Rejected:** no limits at all. A hostile file could then fill the memory or the terminal.
+
+## 2026-12-28: the table of Word fields is tested against a list written by hand
+
+The first tests took their cases and the expected answers from the table itself. Deleting 55 of its
+rows, one at a time, failed no test, and each of those fields would have vanished from the report. The
+list in `tests/adapters/test_word_table.py` has the XML and the category of every row, written by
+hand, and a test fails when the two do not hold the same names.

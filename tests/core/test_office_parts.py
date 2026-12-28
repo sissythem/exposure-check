@@ -38,6 +38,8 @@ OPEN_XML = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/
         (f"{VND}wordprocessingml.comments+xml", PartReading.WORD),
         (f"{VND}presentationml.notesSlide+xml", ReadGap.SPEAKER_NOTES),
         ("image/png", ReadGap.MEDIA),
+        ("application/inkml+xml", ReadGap.MEDIA),
+        ("application/vnd.ms-office.intelligence2+xml", ReadGap.ADD_IN_DATA),
     ],
 )
 def test_a_content_type_says_how_a_part_is_treated(
@@ -67,6 +69,7 @@ def test_a_relationship_that_is_not_in_the_table_raises() -> None:
         ("ms:2011/relationships/timelineCache", ReadGap.COPIED_DATA),
         ("ms:2020/07/relationships/rdRichValueWebImage", ReadGap.DATA_CONNECTIONS),
         ("ms:2019/05/relationships/documenttasks", ReadGap.SHARED_HISTORY),
+        ("ms:2020/10/relationships/intelligence", ReadGap.ADD_IN_DATA),
         ("customXmlProps", ReadGap.CUSTOM_XML),
         ("notesSlide", ReadGap.SPEAKER_NOTES),
         ("printerSettings", ReadGap.PRINTER_SETTINGS),

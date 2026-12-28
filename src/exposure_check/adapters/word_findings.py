@@ -6,7 +6,7 @@ from typing import Final
 
 from exposure_check.adapters.office_xml import Observe
 from exposure_check.core.file_read import MetadataKind, Observation, ReadGap, text_value
-from exposure_check.core.word_fields import LANGUAGE, SESSION_NUMBER
+from exposure_check.core.word_fields import CHANGE_FIELDS, LANGUAGE, SESSION_NUMBER
 from exposure_check.core.word_styles import StyleSheet
 
 _SESSION_NUMBER: Final = re.compile(r"[0-9A-Fa-f]{8}")
@@ -16,6 +16,8 @@ _NO_SESSION: Final = "00000000"
 _NO_LANGUAGE: Final = "x-none"
 # Real files have a few thousand at most, and a file can be made of nothing else.
 MAX_SESSION_NUMBERS: Final = 200_000
+# One that comes after so many is reported again with each kind of change. It is not lost.
+_MAX_CHANGES: Final = 50_000
 
 
 @dataclass(slots=True)
@@ -29,9 +31,23 @@ class WordFindings:
     first_session: str = ""
     _session_numbers: dict[str, None] = field(default_factory=dict[str, None])
     _languages: set[str] = field(default_factory=set[str])
+    # The authors and times of tracked changes, each with what it is.
+    _changes: set[tuple[str, str]] = field(default_factory=set[tuple[str, str]])
+
+    def is_repeated(self, name: str, text: str) -> bool:
+        """Whether an earlier change has this author or time. Any other field is never repeated."""
+        if name not in CHANGE_FIELDS:
+            return False
+        change = (CHANGE_FIELDS[name], text)
+        if change in self._changes:
+            return True
+        if len(self._changes) < _MAX_CHANGES:
+            self._changes.add(change)
+        return False
 
     def add_session_number(self, text: str) -> None:
         """Keep a session number for the end. A text that is none is handed out at once."""
+        # Whether it was seen before changes nothing in the report. It only saves memory.
         if not text or text in self._session_numbers or text == _NO_SESSION:
             return
         if _SESSION_NUMBER.fullmatch(text) is None:

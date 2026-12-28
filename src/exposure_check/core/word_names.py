@@ -11,19 +11,43 @@ from typing import Final
 
 from exposure_check.core.field_table import words
 
-_BOOKMARK: Final = re.compile(
-    # Word: the last place edited, contents, cross-references, links, pictures, pasted text.
-    r"_GoBack|_top|_(?:Toc|TOC_|Ref|Hlk|Hlt|MON_)[0-9]{1,10}|OLE_LINK[0-9]{1,3}|_PictureBullets"
-    r"|_Mail(?:AutoSig|Original|EndCompose)|_(?:ftn|edn)(?:ref)?[0-9]{1,4}"
-    r"|_mso(?:anchor|com)_[0-9]{1,4}|_DV_[MCX][0-9]{1,5}|_?bookmark[0-9]{1,4}"
-    # Google Docs.
-    r"|_heading=h\.[a-z0-9]{6,14}|_?bookmark=(?:id|kix)\.[a-z0-9]{6,14}"
-    r"|_[1-4][a-z0-9]{6}|_(?:(?=[a-z]*[0-9])[a-z0-9]{6}|[b-df-hj-np-tv-z]{6})"
-    r"|docs-internal-guid-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
-    # LibreOffice.
-    r"|__(?:RefHeading|DdeLink|RefNumPara|UnoMark|Fieldmark)__(?:_Toc)?[0-9]{1,10}_[0-9]{1,10}"
-    r"|move[0-9]{4,12}"
+# The bookmarks that programs make, by what each is for.
+BOOKMARK_SHAPES: Final[Mapping[str, re.Pattern[str]]] = MappingProxyType(
+    {
+        name: re.compile(shape)
+        for name, shape in {
+            # Word.
+            "the last place edited": r"_GoBack",
+            "the top of the page": r"_top",
+            "contents, references and links": r"_(?:Toc|TOC_|Ref|Hlk|Hlt|MON_)[0-9]{1,10}",
+            "pasted text": r"OLE_LINK[0-9]{1,3}",
+            "pictures of a list": r"_PictureBullets",
+            "an e-mail": r"_Mail(?:AutoSig|Original|EndCompose)",
+            "notes": r"_(?:ftn|edn)(?:ref)?[0-9]{1,4}",
+            "comments on a web page": r"_mso(?:anchor|com)_[0-9]{1,4}",
+            "compared versions": r"_DV_[MCX][0-9]{1,5}",
+            "a numbered bookmark": r"_?bookmark[0-9]{1,4}",
+            # Google Docs.
+            "a heading of Google": r"_heading=h\.[a-z0-9]{6,14}",
+            "a bookmark of Google": r"_?bookmark=(?:id|kix)\.[a-z0-9]{6,14}",
+            "a long number of Google": r"_[1-4][a-z0-9]{6}",
+            # Six letters and digits. Without a digit or a vowel among them, few are a name.
+            "a short number of Google": (
+                r"_(?:(?=[a-z]*[0-9])[a-z0-9]{6}|[bcdfghjklmnpqrstvwxz]{6})"
+            ),
+            "text pasted from Google": (
+                r"docs-internal-guid-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+            ),
+            # LibreOffice.
+            "a mark of LibreOffice": (
+                r"__(?:RefHeading|DdeLink|RefNumPara|UnoMark|Fieldmark)__"
+                r"(?:_Toc)?[0-9]{1,10}_[0-9]{1,10}"
+            ),
+            "text moved in LibreOffice": r"move[0-9]{4,12}",
+        }.items()
+    }
 )
+_BOOKMARK: Final = re.compile("|".join(shape.pattern for shape in BOOKMARK_SHAPES.values()))
 _FORM_FIELD: Final = re.compile(
     # What Word calls a new form field, in English and German, and LibreOffice in English.
     r"(?:Text|Check|Dropdown|Kontrollkästchen)[0-9]{1,4}",
@@ -35,7 +59,14 @@ CAPTION_LABELS: Final = words(
     "Figure Table Equation Illustration Drawing Text Listing Εικόνα Πίνακας Εξίσωση Σχήμα "
     "Abbildung Tabelle Formel Gleichung Figura Tabla Ecuación Ilustración Tabela Equação "
     "Tabella Equazione Tableau Équation Figuur Tabel Vergelijking Figur Tabell Ekvation "
-    "Likning Ligning Formel Rysunek Równanie Рисунок Таблица Формула 図 表 数式 图 公式"
+    "Likning Ligning Rysunek Równanie Рисунок Таблица Формула 図 表 数式 图 公式 "
+    # Finnish, Estonian, Czech, Slovak, Hungarian, Turkish, Romanian, Catalan.
+    "Kuva Kuvio Taulukko Yhtälö Kaava Joonis Obrázek Tabulka Rovnice Obrázok Tabuľka Rovnica "
+    "Ábra ábra Táblázat táblázat Egyenlet egyenlet Şekil Tablo Denklem Ecuație Ecuaţie Taula "
+    # Slovenian, Croatian, Serbian, Bulgarian, Ukrainian.
+    "Equació Slika Tablica Enačba Jednadžba Слика Табела Фигура Уравнение Таблиця Рівняння "
+    # Chinese in Taiwan, Korean, Vietnamese, Indonesian, Hebrew, Arabic.
+    "圖 方程式 그림 표 수식 Hình Bảng Gambar Persamaan איור טבלה شكل جدول"
 )
 
 _SMART_TAGS: Final = words(

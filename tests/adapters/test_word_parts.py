@@ -67,18 +67,25 @@ def _with_sessions(settings: str, attributes: str = "") -> bytes:
 
 def test_session_numbers_are_one_line_with_the_first_session_in_front() -> None:
     raw = _with_sessions(
-        '<w:rsids><w:rsid w:val="00000002"/><w:rsidRoot w:val="00000001"/>'
+        '<w:rsids><w:rsid w:val="00000002"/><w:rsidRoot w:val="0000000b"/>'
         '<w:rsid w:val="0000000a"/></w:rsids>',
         'w:rsidR="00000002" w:rsidP="00000003" w:rsidRDefault="00000000" w:rsidDel="0000000A"',
     )
 
-    assert found(raw) == {"identifier": [("w:rsid", "00000001, 00000002, 0000000A, 00000003")]}
+    assert found(raw) == {"identifier": [("w:rsid", "0000000B, 00000002, 0000000A, 00000003")]}
 
 
-def test_a_session_number_that_is_a_word_is_shown_by_itself() -> None:
-    raw = _with_sessions('<w:rsid w:val="Ask Ida"/>', 'w:rsidR="00000001"')
+@pytest.mark.parametrize("text", ["Ask Ida", "Zebedeee", "ada", "00000002 Ida"])
+def test_a_session_number_that_is_a_word_is_shown_by_itself(text: str) -> None:
+    raw = _with_sessions(f'<w:rsid w:val="{text}"/>', 'w:rsidR="00000001"')
 
-    assert found(raw) == {"identifier": [("w:rsid", "Ask Ida"), ("w:rsid", "00000001")]}
+    assert found(raw) == {"identifier": [("w:rsid", text), ("w:rsid", "00000001")]}
+
+
+def test_a_session_number_that_only_a_style_has_is_found() -> None:
+    raw = with_part(word(), "w:styles", '<w:style><w:rsid w:val="00000001"/></w:style>').build()
+
+    assert found(raw) == {"identifier": [("w:rsid", "00000001")]}
 
 
 def test_more_session_numbers_than_we_hold_are_a_gap(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -95,12 +102,17 @@ def test_each_language_is_shown_once_and_the_ones_that_word_fills_in_are_not() -
     package = word(
         paragraph(*(run("Z", language.format(name)) for name in ("el-GR", "en-GB", "x-none")))
     )
-    with_part(package, "w:settings", '<w:themeFontLang w:val="en-GB" w:bidi="ar-SA"/>')
+    with_part(
+        package,
+        "w:settings",
+        '<w:activeWritingStyle w:appName="MSWord" w:lang="fr-FR" w:vendorID="64"/>'
+        '<w:themeFontLang w:val="en-GB" w:bidi="ar-SA"/>',
+    )
     with_part(package, "w:ftr", paragraph(run("Z", language.format("el-GR"))))
 
     fields = found(package.build())
 
-    assert fields == {"language": [("w:lang@val", "en-GB"), ("w:lang@val", "el-GR")]}
+    assert fields == {"language": [("w:lang@val", name) for name in ("fr-FR", "en-GB", "el-GR")]}
 
 
 # --- Which part is which ---
@@ -191,6 +203,60 @@ def test_names_are_kept_when_the_text_uses_up_the_limit(monkeypatch: pytest.Monk
 
     assert found(raw)["person"][:2] == [("dc:creator", OWNER), ("w:comment@author", "Ida Fennel")]
     assert gaps(raw) == {ReadGap.TOO_MUCH_METADATA}
+
+
+@pytest.mark.parametrize(
+    "crowd",
+    [
+        # What fills the result, each piece different.
+        paragraph(deleted("Passage NUMBER " + "about the bridge " * 20)),
+        paragraph(f'<w:moveFrom w:id="1">{run("NUMBER " * 60)}</w:moveFrom>'),
+        f'<w:fldSimple w:instr="{"Ida " * 70}NUMBER"/>',
+        f'<w:bookmarkStart w:name="{"Quorn" * 50}NUMBER"/>',
+        "<nNUMBER/>",
+    ],
+)
+def test_a_crowd_of_one_thing_does_not_push_out_what_comes_after_it(
+    crowd: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(collector, "_MAX_OBSERVED_BYTES", 20_000)
+    late = '<w:ins w:author="Ida Fennel" w:date="2026-12-24T09:41:00Z"/>'
+    body = "".join(crowd.replace("NUMBER", str(number)) for number in range(300))
+
+    raw = word(body + paragraph(late, run("Ask Ida", '<w:vanish/><w:lang w:val="el-GR"/>'))).build()
+
+    fields = found(raw)
+    assert ("w:ins@author", "Ida Fennel") in fields["person"]
+    assert ("w:ins@date", "2026-12-24T09:41:00Z") in fields["time"]
+    assert fields["language"] == [("w:lang@val", "el-GR")]
+    assert fields["hidden_text"] == [("w:vanish", "Ask Ida")]
+    assert gaps(raw) == {ReadGap.TOO_MUCH_METADATA}
+
+
+def test_comments_and_people_are_read_before_headers_and_those_before_the_document() -> None:
+    """A large document can take up all the time, and what was read before it is kept."""
+    author = '<w:ins w:author="{}"/>'
+    package = with_part(word(author.format("Zebedee")), "w:hdr", author.format("Ida"))
+    with_part(package, "w15:people", '<w15:person w15:author="Mabel"/>')
+    with_part(package, "w:comments", '<w:comment w:author="Orrin"/>')
+    with_part(package, "w:glossaryDocument", author.format("Tilda"))
+    parts = list(package.parts.items())
+
+    for order in (parts, parts[::-1]):
+        package.parts = dict(order)
+        names = [name for _, name in found(package.build())["person"]]
+        assert names == ["Orrin", "Mabel", "Ida", "Zebedee", "Tilda"]
+
+
+def test_the_text_comes_before_the_building_blocks() -> None:
+    blocks = "".join(
+        f"<w:docPart><w:docPartBody>{paragraph(run(f'Block {number}'))}</w:docPartBody></w:docPart>"
+        for number in range(30)
+    )
+    package = with_part(word(), "w:glossaryDocument", f"<w:docParts>{blocks}</w:docParts>")
+    package.parts[DOCUMENT] = word(paragraph(run("Ask Ida", "<w:vanish/>"))).parts[DOCUMENT]
+
+    assert found(package.build())["hidden_text"][0] == ("w:vanish", "Ask Ida")
 
 
 def test_a_part_with_a_document_type_is_a_gap_and_the_others_are_read() -> None:
