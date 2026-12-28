@@ -158,7 +158,7 @@ Each piece is one pull request that leaves `main` working and adds an invented e
 | 6. Worker processes           | done      | #9  |
 | 7. Images                     | done      | #10 |
 | 8. Office properties          | done      | #13 |
-| 9. Word revisions             | planned   |     |
+| 9. Word revisions             | in review | #14 |
 | 10. PDF metadata              | planned   |     |
 | 11. PDF saved more than once  | planned   |     |
 | 12. C2PA                      | planned   |     |
